@@ -27,7 +27,7 @@ def extract_slide_id_from_error(msg: str) -> str | None:
     match = re.search(r"(slide_\d{3})", msg)
     return match.group(1) if match else None
 
-def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None) -> None:
+def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None, *, auto_word_formatting: bool = False) -> None:
     
     print()
     print("=" * 60)
@@ -44,7 +44,7 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
     error_slide_id = None
 
     try:
-        stage1_output = extract_raw_slides(input_path)
+        stage1_output = extract_raw_slides(input_path, auto_word_formatting=auto_word_formatting)
     except Exception as e:
         error_slide_id = extract_slide_id_from_error(str(e))
 
@@ -550,6 +550,8 @@ def main():
   parser.add_argument("--in", dest="input_path", required=False)
   parser.add_argument("--out", dest="output_path", required=False)
   parser.add_argument("--debug", action="store_true")
+  parser.add_argument("--auto-word-formatting", action="store_true",
+                      help="Preserve direct Word bold, italic, and centered body text")
 
   args = parser.parse_args()
 
@@ -567,7 +569,7 @@ def main():
   else:
       output_path = Path("data") / "exports" / f"{input_path.stem}.json"
 
-  compile_module(input_path, output_path)
+  compile_module(input_path, output_path, auto_word_formatting=args.auto_word_formatting)
 
 
 if __name__ == "__main__":

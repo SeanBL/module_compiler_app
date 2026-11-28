@@ -720,6 +720,20 @@ function updateNavigationUI() {
 // Shared Content Block Renderer
 // -------------------------
 
+function applyRgbColor(element, modifiers) {
+  // Named colors keep their existing CSS cascade and beat hex in one list.
+  if (modifiers.some(value => ["blue", "red", "green"].includes(value))) return;
+  let color = null;
+  for (const value of modifiers) {
+    // The length check also rejects a trailing newline (JS $ allows one).
+    if (typeof value === "string" && value.length === 13 &&
+        /^color:#[0-9a-fA-F]{6}$/.test(value)) {
+      color = value.slice(6).toLowerCase();
+    }
+  }
+  if (color !== null) element.style.color = color;
+}
+
 function appendInlineStyledText(element, text = "") {
 
   const stylePattern =
@@ -768,6 +782,7 @@ function appendInlineStyledText(element, text = "") {
       span.classList.add("green-text");
     }
 
+    applyRgbColor(span, modifiers);
     element.appendChild(span);
 
     lastIndex = stylePattern.lastIndex;
@@ -933,6 +948,8 @@ async function renderContentBlock({
 
         }
 
+        applyRgbColor(p, paragraphModifiers);
+
         if (imageOnlyCenter || legacyImageOnlyCenter) {
           textBlock.style.display = "none";
         }
@@ -981,6 +998,7 @@ async function renderContentBlock({
             li.classList.add("center-text");
           }
 
+          applyRgbColor(li, modifiers);
           ul.appendChild(li);
 
         });

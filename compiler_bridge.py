@@ -37,7 +37,7 @@ def cleanup_old_builds(builds_root: Path, max_age_hours: int = 24):
         if age > max_age_hours * 3600:
             shutil.rmtree(build, ignore_errors=True)
 
-def run_compiler_pipeline(input_docx: Path, builds_root: Path) -> dict:
+def run_compiler_pipeline(input_docx: Path, builds_root: Path, *, auto_word_formatting: bool = False) -> dict:
     print()
     print("=" * 70)
     print(f"WiRED HealthMAP Module Compiler v{COMPILER_VERSION}")
@@ -63,7 +63,7 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path) -> dict:
 
     # Step 2: Run your compiler
     try:
-        compile_module(input_docx, output_json, build_dir=build_dir)
+        compile_module(input_docx, output_json, build_dir=build_dir, auto_word_formatting=auto_word_formatting)
     except Exception as e:
         print("🔥 COMPILER ERROR:", str(e))
         raise RuntimeError(str(e))

@@ -108,12 +108,12 @@ def _normalize_slide_type(slide: RawSlide) -> RawSlide:
 # ==========================================================
 
 STYLE_PATTERN = re.compile(
-    r"^\[STYLE=(.*?)\](.*?)\[/STYLE\]$",
+    r"^\[STYLE=([^\]]*)\]((?:(?!\[/?STYLE(?:=|\])).)*)\[/STYLE\]$",
     re.IGNORECASE | re.DOTALL
 )
 
 
-def parse_style_modifiers(text: str):
+def parse_style_modifiers(text: str, existing=()):
 
     modifiers = []
 
@@ -136,7 +136,7 @@ def parse_style_modifiers(text: str):
             if m.strip()
         ]
 
-        return content, modifiers
+        return content, list(dict.fromkeys([*existing, *modifiers]))
 
     # -------------------------
     # LEGACY ITALIC SUPPORT
@@ -148,13 +148,13 @@ def parse_style_modifiers(text: str):
         text = text.replace("[/ITALIC]", "")
         text = text.strip()
 
-        return text, ["italic"]
+        return text, list(dict.fromkeys([*existing, "italic"]))
 
     # -------------------------
     # NO MODIFIERS
     # -------------------------
 
-    return text, []
+    return text, list(existing)
 
 # ==========================================================
 # Bullet Normalization Helper
@@ -174,7 +174,7 @@ def normalize_bullets(block: BulletsBlock) -> BulletsBlock:
         if not text:
             continue
 
-        text, modifiers = parse_style_modifiers(text)
+        text, modifiers = parse_style_modifiers(text, item.modifiers)
 
         normalized_items.append(
             BulletItem(
@@ -209,7 +209,7 @@ def _normalize_panel(slide: RawSlide) -> RawSlide:
                 panel_pdf = text.replace("[PDF:", "").replace("]", "").strip()
                 continue
 
-            text, modifiers = parse_style_modifiers(text)
+            text, modifiers = parse_style_modifiers(text, block.modifiers)
 
             if text:
                 normalized_blocks.append(
@@ -378,7 +378,7 @@ def _normalize_engage1(slide: RawSlide) -> RawSlide:
                     flags=re.IGNORECASE
                 ).strip()
 
-            text, modifiers = parse_style_modifiers(text)
+            text, modifiers = parse_style_modifiers(text, block.modifiers)
 
             if text:
                 normalized_intro.append(
@@ -428,7 +428,7 @@ def _normalize_engage1(slide: RawSlide) -> RawSlide:
                     ).strip()
 
                 # STYLE command
-                text, modifiers = parse_style_modifiers(text)
+                text, modifiers = parse_style_modifiers(text, block.modifiers)
 
                 if text:
                     normalized_blocks.append(
@@ -488,7 +488,7 @@ def _normalize_engage2(slide: RawSlide) -> RawSlide:
     for block in intro:
 
         if isinstance(block, ParagraphBlock):
-            text, modifiers = parse_style_modifiers(block.text.strip())
+            text, modifiers = parse_style_modifiers(block.text.strip(), block.modifiers)
 
             if text:
                 normalized_intro.append(
@@ -524,7 +524,7 @@ def _normalize_engage2(slide: RawSlide) -> RawSlide:
         for block in layer_blocks:
 
             if isinstance(block, ParagraphBlock):
-                text, modifiers = parse_style_modifiers(block.text.strip())
+                text, modifiers = parse_style_modifiers(block.text.strip(), block.modifiers)
 
                 if text:
                     normalized_blocks.append(

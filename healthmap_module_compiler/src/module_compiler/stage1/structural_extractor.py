@@ -9,6 +9,9 @@ from docx.document import Document as _Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from .word_formatting import apply_word_formatting
+from .theme_colors import DocumentThemeColors
+
 from ..models.blocks import (
     ParagraphBlock,
     BulletsBlock,
@@ -168,9 +171,9 @@ def is_real_bullet(p):
 
     return False
 
-def extract_cell_blocks(cell) -> List[Block]:
+def extract_cell_blocks(cell, pending_formatting=None) -> List[Block]:
     blocks: List[Block] = []
-    bullet_items: List[str] = []
+    bullet_items: List[BulletItem] = []
 
     def flush_bullets():
         nonlocal bullet_items
@@ -178,13 +181,7 @@ def extract_cell_blocks(cell) -> List[Block]:
             blocks.append(
                 BulletsBlock(
                     type="bullets",
-                    items=[
-                        BulletItem(
-                            text=text,
-                            modifiers=[]
-                        )
-                        for text in bullet_items
-                    ]
+                    items=bullet_items
                 )
             )
             bullet_items = []
@@ -233,8 +230,13 @@ def extract_cell_blocks(cell) -> List[Block]:
                         text=text
                     )
                 )
+                if pending_formatting is not None:
+                    pending_formatting.append((blocks[-1], p))
             else:
-                bullet_items.append(text)
+                item = BulletItem(text=text)
+                bullet_items.append(item)
+                if pending_formatting is not None:
+                    pending_formatting.append((item, p))
         else:
             flush_bullets()
             blocks.append(
@@ -243,6 +245,9 @@ def extract_cell_blocks(cell) -> List[Block]:
                     text=text
                 )
             )
+
+            if pending_formatting is not None:
+                pending_formatting.append((blocks[-1], p))
 
     flush_bullets()
     if any("One person with a fever" in (getattr(b, "text", "") or "") for b in blocks):
@@ -345,7 +350,8 @@ def finalize_engage2_slide(slide: RawSlide) -> None:
 # Structural Extraction
 # --------------------------------------------------
 
-def extract_raw_slides(docx_path: Path) -> dict:
+def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -> dict:
+    pending_formatting = [] if auto_word_formatting else None
     doc = Document(str(docx_path))
     metadata = extract_module_metadata(doc)
     no_final_quiz = False
@@ -656,7 +662,7 @@ def extract_raw_slides(docx_path: Path) -> dict:
 
                 # ✅ ONLY convert english to structured blocks
                 if label == "english":
-                    cell_blocks = extract_cell_blocks(cell)
+                    cell_blocks = extract_cell_blocks(cell, pending_formatting)
                     if cell_blocks:
                         existing = row_data.get(label, [])
                         existing.extend(cell_blocks)
@@ -946,6 +952,12 @@ def extract_raw_slides(docx_path: Path) -> dict:
                 print("INTRO:", s.engage2_intro)
                 print("LAYERS:", len(s.engage2_layers or []))
                 print("========================")
+
+    # Apply only after structural recognition (buttons and numbered sections).
+    if pending_formatting is not None:
+        theme_colors = DocumentThemeColors(doc)
+        for content_block, paragraph in pending_formatting:
+            apply_word_formatting(content_block, paragraph, theme_colors)
 
     return {
         "module_title": metadata["module_title"],

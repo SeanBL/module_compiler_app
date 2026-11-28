@@ -222,7 +222,10 @@ def build_module():
                 assets_target, backup_dir = inject_assets(temp_path)
 
                 # Run compiler
-                result = run_compiler_pipeline(docx_path, BUILD_DIR)
+                result = run_compiler_pipeline(
+                    docx_path, BUILD_DIR,
+                    auto_word_formatting=request.form.get("auto_word_formatting") == "on",
+                )
 
             finally:
                 # Restore original assets
