@@ -24,60 +24,65 @@
         {% endif %}
       {% endwith %}
 
-      {% if diagnostic_report %}
-      <section class="results">
-        <h2>Compilation diagnostics</h2>
-        <p>{{ diagnostic_report.errors }} blocking errors; {{ diagnostic_report.warnings }} warnings.</p>
-        {% if diagnostic_report.errors %}<p>Compilation is blocked.</p>{% endif %}
-        {% if not diagnostic_report.validation_complete %}<p>Validation is incomplete.</p>{% endif %}
-        {% if diagnostic_report.annotation and diagnostic_report.annotation.status in ['unavailable', 'no_verified_locations'] %}
-        <p>An annotated diagnostic document could not be generated: no safe annotation was available or annotation generation failed. Use the text report below.</p>
+      {% set view = present_diagnostics(diagnostic_report|default(none)) %}
+      {% if build_success or build_failed or diagnostic_report %}
+      <section class="results build-results" aria-labelledby="build-status">
+        <h2 id="build-status">{% if build_success %}Module built successfully{% if view.warnings %} with warnings{% endif %}.{% elif view.errors %}Compilation is blocked{% else %}Build could not complete{% endif %}</h2>
+        {% if view.module %}<p class="module-context">{{ view.module.module_title or 'Module' }}{% if view.module.module_id %} &middot; Module {{ view.module.module_id }}{% endif %}</p>{% endif %}
+        {% if view["items"] %}
+        <p class="diagnostic-counts">{{ view.errors }} blocking error{{ '' if view.errors == 1 else 's' }} &middot; {{ view.warnings }} warning{{ '' if view.warnings == 1 else 's' }}</p>
         {% endif %}
-        {% if diagnostic_report.annotation and diagnostic_report.annotation.unlocated %}
-        <p>{{ diagnostic_report.annotation.unlocated }} diagnostic(s) have no verified Word annotation location; see the text report.</p>
-        {% endif %}
-        {% for reason in diagnostic_report.not_evaluated %}<p>{{ reason }}</p>{% endfor %}
-        {% for diagnostic in diagnostic_report.diagnostics %}
-        <article>
-          <h3>{{ diagnostic.severity|upper }} ? {{ diagnostic.code }}</h3>
-          <p>{{ diagnostic.provenance.header or '' }} {{ diagnostic.provenance.source_slide_id or '' }}</p>
-          <p>{{ diagnostic.provenance.context|join(' / ') }}</p>
-          {% for location in diagnostic.provenance.origins %}
-          <p>Source {{ location.source_slide_id or 'document' }}:
-            {% if location.table is not none %}table {{ location.table + 1 }}, row {{ location.row + 1 }}, column {{ location.column + 1 }}{% else %}block {{ location.block + 1 }}{% endif %}
-            {% if location.paragraph is not none %}, paragraph {{ location.paragraph + 1 }}{% endif %}
-          </p>
-          {% endfor %}
-          {% if diagnostic.original %}<pre>{{ diagnostic.original }}</pre>{% endif %}
-          <p>{{ diagnostic.explanation }}</p>
-          {% if diagnostic.correction %}<p>Suggested correction: {{ diagnostic.correction }}</p>{% endif %}
-        </article>
-        {% endfor %}
-        <a href="{{ url_for('download_diagnostics', build_id=build_id) }}">Download diagnostic report</a>
-      </section>
-      {% endif %}
-
-      {% if build_failed and build_id and annotated_available %}
-      <section class="results">
-        <h2>Fix Required</h2>
-        <p>Open the diagnostic copy in Word. Use the Review tab to navigate compiler comments. The original source is unchanged.</p>
-
-        <div class="button-row">
-          <a class="secondary-btn" href="{{ url_for('preview_annotated', build_id=build_id) }}" target="_blank">
-            Preview Diagnostic Copy
-          </a>
-
-          <a class="secondary-btn" href="{{ url_for('download_annotated', build_id=build_id) }}">
-            Download Annotated Diagnostic Word Document
-          </a>
+        {% if view.incomplete %}<p class="validation-note">{{ view.incomplete }}</p>{% endif %}
+        {% if build_success %}
+        <div class="button-row module-actions">
+          <a class="secondary-btn" href="{{ url_for('preview_module', build_id=build_id) }}" target="_blank" rel="noopener">Preview Module</a>
+          <a class="primary-btn" href="{{ url_for('download_build', build_id=build_id) }}">Download ZIP</a>
         </div>
+        {% endif %}
+        {% if view["items"] %}
+        <div class="diagnostic-documents">
+          {% if annotated_available and view.meaningful_annotations %}
+          <h3>Diagnostic document</h3>
+          <p>The original Word document remains unchanged.</p>
+          <p>Open the diagnostic document in Microsoft Word. Select the Review tab, then use Next or Previous in the Comments section to move between comments.</p>
+          <div class="button-row">
+            <a class="secondary-btn" href="{{ url_for('preview_annotated', build_id=build_id) }}" target="_blank" rel="noopener">Preview Diagnostic Copy</a>
+            <a class="secondary-btn" href="{{ url_for('download_annotated', build_id=build_id) }}">Download Annotated Word Document</a>
+          </div>
+          <p class="note">Browser preview shows document content; use Microsoft Word for native comment navigation.</p>
+          {% elif diagnostic_report.annotation and diagnostic_report.annotation.status in ['unavailable', 'no_verified_locations'] %}
+          <p>No safely annotated Word copy is available. Use the detailed report.</p>
+          {% endif %}
+          <a class="report-download" href="{{ url_for('download_diagnostics', build_id=build_id) }}">Download detailed diagnostic report</a>
+        </div>
+        <div class="button-row diagnostic-toolbar" aria-label="Diagnostic display controls">
+          <button type="button" class="secondary-btn" data-diagnostic-action="expand" aria-controls="diagnostic-list">Expand All</button>
+          <button type="button" class="secondary-btn" data-diagnostic-action="collapse" aria-controls="diagnostic-list">Collapse All</button>
+        </div>
+        <div id="diagnostic-list">
+          {% for item in view["items"] %}
+          <details class="diagnostic diagnostic-{{ item.severity }}" {% if loop.first %}open{% endif %}>
+            <summary>
+              <span class="severity">{{ item.severity|capitalize }}</span>
+              <span class="diagnostic-heading"><strong>{{ item.title }}</strong><span>{{ item.header }}</span>{% if item.context %}<small>{{ item.context }}</small>{% endif %}</span>
+            </summary>
+            <div class="diagnostic-body">
+              <p><strong>Problem:</strong> {{ item.problem }}</p>
+              {% if item.excerpt %}<p class="source-excerpt"><strong>Relevant source text:</strong> {{ item.excerpt }}</p>{% endif %}
+              {% if item.correction %}<p><strong>How to fix:</strong> {{ item.correction }}</p>{% endif %}
+              <details class="technical-details"><summary>Technical details</summary><pre>{{ item.technical }}</pre></details>
+            </div>
+          </details>
+          {% endfor %}
+        </div>
+        {% endif %}
       </section>
       {% endif %}
 
       <form action="{{ url_for('build_module') }}" method="post" enctype="multipart/form-data" class="build-form">
         <label for="zip_file" class="label">Module package (.zip)</label>
         <div id="drop-zone" class="drop-zone">
-          <p class="drop-text">📦 Drag & drop your module ZIP here</p>
+          <p class="drop-text">Drag &amp; drop your module ZIP here</p>
           <p class="drop-subtext">or click to browse</p>
           <input type="file" id="zip_file" name="zip_file" accept=".zip" required hidden>
         </div>
@@ -110,37 +115,7 @@
 
       </form>
 
-      {% if build_success %}
-        <section class="results">
-          <h2>Build Complete</h2>
-          <p>Your module was compiled successfully.</p>
 
-          <div class="button-row">
-            <a class="secondary-btn" href="{{ url_for('preview_module', build_id=build_id) }}" target="_blank">
-              Preview Module
-            </a>
-
-            <a class="secondary-btn" href="{{ url_for('download_build', build_id=build_id) }}">
-              Download ZIP
-            </a>
-
-            {% if annotated_available %}
-            <p>Open the diagnostic copy in Word and use the Review tab to navigate compiler comments.</p>
-            <a class="secondary-btn" href="{{ url_for('preview_annotated', build_id=build_id) }}" target="_blank">
-              Preview Diagnostic Copy
-            </a>
-
-            <a class="secondary-btn" href="{{ url_for('download_annotated', build_id=build_id) }}">
-              Download Annotated Diagnostic Word Document
-            </a>
-            {% endif %}
-          </div>
-
-          <p class="note">
-            Preview opens the built module in a browser tab so the user can experience it like the final product.
-          </p>
-        </section>
-      {% endif %}
     </section>
   </main>
 

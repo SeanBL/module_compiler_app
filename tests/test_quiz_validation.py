@@ -74,7 +74,8 @@ class QuizValidationTests(unittest.TestCase):
         build = self.root / 'builds/bad'
         doc = Document(next(build.glob('*_ANNOTATED.docx')))
         comment, = [c for c in doc.comments if c.author == 'HealthMAP Module Compiler']
-        self.assertIn('missing an Answer:', comment.text)
+        self.assertIn('Error: Missing correct answer', comment.text)
+        self.assertIn('Question 1 does not specify which answer is correct.', comment.text)
         self.assertIn('containing cell', comment.text)
         anchor, = list(doc.element.body.iter(qn('w:commentRangeStart')))
         self.assertEqual(anchor.getparent().getparent(), doc.tables[0].cell(1, 1)._tc)

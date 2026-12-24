@@ -230,3 +230,36 @@ body {
     transform: rotate(360deg);
   }
 }
+/* Compiler diagnostics: native details preserve keyboard behavior without JS. */
+.card, .build-results, #diagnostic-list, .diagnostic-heading, .diagnostic-body { min-width: 0; }
+.card, .selected-file, .build-results { overflow-wrap: anywhere; }
+.module-context { color: #52606d; }
+.diagnostic-counts { font-weight: 600; }
+.validation-note { padding: 12px; background: #fff8e6; border-left: 4px solid #916100; }
+.module-actions, .diagnostic-documents, .diagnostic-toolbar { margin: 16px 0; }
+.diagnostic-documents { padding: 16px; background: #f4f6f8; border-radius: 8px; }
+.diagnostic-documents h3 { margin-top: 0; }
+.diagnostic-documents p { line-height: 1.5; }
+.report-download { display: inline-block; margin-top: 12px; color: #1756a9; }
+.diagnostic { margin: 12px 0; border: 1px solid #cbd5df; border-left: 4px solid #52606d; border-radius: 8px; }
+.diagnostic-error { border-left-color: #a61b1b; }
+.diagnostic-warning { border-left-color: #946000; }
+.diagnostic > summary { cursor: pointer; padding: 16px; display: list-item; }
+.diagnostic-heading { display: inline; }
+.diagnostic-heading > span, .diagnostic-heading > small { display: block; margin: 6px 0 0 20px; color: #52606d; }
+.severity { display: inline-block; padding: 3px 6px; margin-right: 6px; font-size: .85rem; background: #eef2f6; color: #334155; border-radius: 4px; }
+.diagnostic-error .severity { color: #8c1717; background: #fff0f0; }
+.diagnostic-warning .severity { color: #714b00; background: #fff4d6; }
+.diagnostic-body { padding: 0 16px 16px; line-height: 1.6; }
+.diagnostic-body p { margin: 12px 0; }
+.source-excerpt { padding: 10px; background: #f4f6f8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.technical-details { border-top: 1px solid #e5e7eb; padding-top: 12px; }
+.technical-details summary { cursor: pointer; color: #52606d; }
+.technical-details pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: .85rem; line-height: 1.5; }
+summary:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #1756a9; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .page { padding: 16px 8px; align-items: flex-start; }
+  .diagnostic > summary { padding: 12px; }
+  .diagnostic-body { padding: 0 12px 12px; }
+  .diagnostic-documents { padding: 12px; }
+}

@@ -42,6 +42,7 @@ class DiagnosticReport:
         self.primary = None
         self.inventory = None
         self.annotation = {"status": "not_generated"}
+        self.module = {}
 
     def add(self, code, explanation, *, severity='error', category='source document',
             correction=None, provenance=None, original=None):
@@ -121,7 +122,7 @@ class DiagnosticReport:
         self.persist()
 
     def data(self):
-        return {'build_id': self.build_dir.name, 'annotation': self.annotation, 'diagnostics': [asdict(d) for d in self.items],
+        return {'build_id': self.build_dir.name, 'annotation': self.annotation, 'module': self.module, 'diagnostics': [asdict(d) for d in self.items],
                 'errors': sum(d.severity == 'error' for d in self.items),
                 'warnings': sum(d.severity == 'warning' for d in self.items),
                 'validation_complete': not self.skipped,
@@ -152,7 +153,9 @@ def report_text(data):
     if annotation.get('unlocated'):
         lines.append(str(annotation['unlocated']) + ' diagnostic(s) have no verified Word annotation location.')
     for item in data['diagnostics']:
+        from .diagnostic_presentation import describe
         p = item['provenance']
+        lines.append(describe(item)['title'])
         lines.extend(['', f"{item['severity'].upper()} {item['code']} ({item['stage']})",
                       ' / '.join(str(x) for x in (p['header'], p['source_slide_id'], *p['context']) if x),
                       item['explanation']])
@@ -164,6 +167,7 @@ def report_text(data):
             lines.append('Original: ' + item['original'])
         if item['correction']:
             lines.append('Correction: ' + item['correction'])
+    lines.extend(['', 'Complete structured diagnostics:', json.dumps(data, indent=2, ensure_ascii=False)])
     return '\n'.join([*lines, *data['not_evaluated']])
 
 
@@ -175,6 +179,7 @@ def external_failure(build_dir, stage, error):
         data = load_report(build_dir)
         if data:
             report.annotation = data.get('annotation', {'status': 'not_generated'})
+            report.module = data.get('module', {})
             report.completed = data['completed_stages']
             report.skipped = data['not_evaluated']
             for item in data['diagnostics']:

@@ -114,3 +114,15 @@ document.addEventListener("DOMContentLoaded", function () {
     xhr.send(formData);
   });
 });
+
+// Presentation controls only; upload, compilation, and diagnostic data are unchanged.
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("[data-diagnostic-action]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const expanded = button.dataset.diagnosticAction === "expand";
+      document.querySelectorAll("#diagnostic-list > details.diagnostic").forEach(function (section) {
+        section.open = expanded;
+      });
+    });
+  });
+});

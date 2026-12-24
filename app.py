@@ -17,6 +17,7 @@ from werkzeug.utils import secure_filename
 from compiler_bridge import run_compiler_pipeline
 from module_compiler.build_workspace import create_build, record_failure
 from module_compiler.diagnostics import DiagnosticReport, load_report, report_text
+from module_compiler.diagnostic_presentation import present_report
 import zipfile
 import tempfile
 import shutil
@@ -75,6 +76,8 @@ app = Flask(
     static_folder=str(FLASK_BASE / "static"),
 )
 
+app.jinja_env.globals["present_diagnostics"] = present_report
+
 app.secret_key = "replace-this-with-a-real-secret-key"
 
 
@@ -132,7 +135,6 @@ def build_module():
             assets_dir=assets_dir, resources_dir=resources_dir,
             auto_word_formatting=request.form.get("auto_word_formatting") == "on",
         )
-        flash("Module built successfully.", "success")
         return render_template("index.html", build_success=True,
                                build_id=result["build_id"],
                                annotated_available=bool(result.get("annotated_doc")),
@@ -151,7 +153,6 @@ def build_module():
             report.skipped.append('Document and asset validation were not completed.')
             report.persist()
             data = report.data()
-        flash("Build failed. Review the diagnostic report below.", "error")
         return render_template("index.html", build_failed=True, build_id=build_id,
                                annotated_available=any(build_dir.glob("*_ANNOTATED.docx")) and
                                data.get("annotation", {}).get("status", "available") == "available",

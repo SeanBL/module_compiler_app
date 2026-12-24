@@ -141,6 +141,7 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
         stage1_output = extract_raw_slides(input_path, auto_word_formatting=auto_word_formatting)
     except Exception as error:
         raise RuntimeError(str(error)) from error
+    report.module = {key: stage1_output[key] for key in ("module_title", "module_id") if stage1_output.get(key)}
     report.completed.append("extraction")
     report.snapshot(stage1_output.get("source_index"))
 

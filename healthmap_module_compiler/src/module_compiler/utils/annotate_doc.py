@@ -178,9 +178,8 @@ def generate_annotated_doc(input_path: Path, output_path: Path, error_slide_id=N
                 found = True
                 continue
             seen.add(identity)
-            text = f'{diagnostic.severity.upper()} [{diagnostic.code}]\n{diagnostic.explanation}'
-            if diagnostic.correction:
-                text += '\nSuggested correction: ' + diagnostic.correction
+            from ..diagnostic_presentation import comment_text
+            text = comment_text(diagnostic)
             text += '\nLocation: ' + location_note + '.'
             doc.add_comment(anchor, text=text, author=AUTHOR, initials='MC')
             if selected:

@@ -1,0 +1,179 @@
+"""Read-only presentation of diagnostics; never changes collection or source data."""
+from dataclasses import asdict, is_dataclass
+import json
+import re
+
+
+def record(value):
+    return asdict(value) if is_dataclass(value) else value
+
+
+def question_number(provenance):
+    path = provenance.get('context', ())
+    if 'quiz_questions' in path:
+        index = path.index('quiz_questions') + 1
+        if index < len(path) and str(path[index]).isdigit():
+            return int(path[index]) + 1
+    return None
+
+
+def describe(diagnostic):
+    d = record(diagnostic)
+    p = d.get('provenance', {})
+    code, problem = d['code'], d['explanation']
+    correction = d.get('correction')
+    lower = problem.lower()
+    title = {'source document': 'Invalid source content', 'asset': 'Asset problem',
+             'configuration': 'Configuration problem', 'file processing': 'File processing error',
+             'internal compiler failure': 'Internal compiler error'}.get(d['category'], 'Compilation diagnostic')
+    excerpt = None
+    if code == 'ASSET_NOT_FOUND':
+        title = 'Unresolved image reference'
+        reference = d.get('original')
+        if reference is not None:
+            problem = 'Image reference "' + reference + '" could not be found.'
+            excerpt = reference
+            correction = 'Correct the image reference in Word or include the required image in the uploaded assets folder.'
+            if reference and not any(c.isalnum() for c in reference):
+                title = 'Unresolved punctuation in image column'
+                correction = 'Review whether this character is accidental text or an intended image reference. Correct the Word cell or include the intended asset.'
+    elif code == 'QUIZ_ANSWER_INVALID':
+        number = question_number(p)
+        subject = f'Question {number}' if number else 'This question'
+        title = 'Invalid quiz answer'
+        if 'missing an answer:' in lower:
+            title, problem = 'Missing correct answer', subject + ' does not specify which answer is correct.'
+        elif 'empty answer:' in lower:
+            problem = subject + ' has an empty correct-answer declaration.'
+        elif 'conflicting answer:' in lower:
+            problem = subject + ' specifies conflicting correct answers.'
+        elif 'invalid answer:' in lower:
+            problem = subject + ' has a malformed correct-answer declaration.'
+        correction = correction or 'Check the Answer: declaration against the authored answer options.'
+        if title == 'Missing correct answer':
+            correction = 'Add Answer: followed by the correct authored option letter in the English answer cell. For an option-free True/False question, use True or False.'
+    elif code in ('SLIDE_STRUCTURE', 'SLIDE_INVALID'):
+        kind = p.get('slide_type')
+        if kind == 'engage1':
+            title, problem = 'Invalid Engage 1 structure', 'The content sections and buttons on this Engage 1 slide need review.'
+            correction = 'Ensure each content section has a corresponding [Button] entry in the appropriate order. Do not guess which label is missing.'
+            if 'no buttons' in lower:
+                title, problem = 'Missing Engage 1 button', 'This Engage 1 slide has no button labels.'
+            elif ('sections' in lower and 'buttons' in lower) or 'mismatch' in lower:
+                title = 'Engage 1 button mismatch'
+            elif 'no content' in lower:
+                problem, correction = 'This Engage 1 slide has no required content.', 'Add the introduction and content sections required by the authored slide.'
+        elif kind == 'engage2':
+            title, problem = 'Invalid Engage 2 structure', 'This Engage 2 slide needs introductory content and at least one reveal layer.'
+            correction = 'Check the introduction and add the required reveal-layer content in Word.'
+        elif kind == 'decision':
+            title, problem = 'Invalid Decision slide', 'This Decision slide does not have the required content or two buttons.'
+            correction = 'Provide the required body content and exactly two [Button] entries.'
+    elif code == 'QUIZ_QUESTION_INVALID':
+        title, problem = 'Invalid quiz question', 'This question does not meet the required quiz structure.'
+        if 'empty prompt' in lower:
+            title, problem = 'Missing question text', 'This question has no prompt.'
+            correction = 'Add the authored question text before the answer options.'
+        elif 'has no questions' in lower:
+            title, problem = 'Missing quiz questions', 'This quiz has no readable authored questions.'
+            correction = 'Check the question and English answer columns in the quiz table.'
+        elif 'at least 2 options' in lower:
+            title, problem = 'Missing answer options', 'This question needs at least two answer options.'
+        elif 'invalid option' in lower:
+            title, problem = 'Invalid answer option', 'An answer option is empty or lacks a valid option letter.'
+        elif 'duplicate option id' in lower:
+            title, problem = 'Repeated option letter', 'More than one answer option uses the same letter.'
+        elif 'does not match an authored option letter' in lower:
+            title, problem = 'Invalid quiz answer', 'The correct-answer declaration does not match an available option letter.'
+        correction = correction or 'Check that the question has a prompt, at least two nonempty options with distinct letters, and a matching Answer: declaration.'
+    elif code == 'QUIZ_COMMAND_CONFLICT':
+        title = 'Conflicting final quiz instructions'
+    elif code == 'ASSET_DUPLICATE_STEM':
+        title = 'Ambiguous asset names'
+        excerpt = d.get('original')
+    elif code == 'ASSET_PROCESSING_FAILED':
+        title = 'Image processing error'
+        excerpt = d.get('original')
+    if code in ('QUIZ_QUESTION_INVALID', 'QUIZ_ANSWER_INVALID') and title != 'Missing correct answer':
+        desired = 'answer' if code == 'QUIZ_ANSWER_INVALID' else 'question'
+        source = next((o.get('text') for o in p.get('origins', ())
+                       if o.get('field') == desired and o.get('text')), None)
+        if source:
+            excerpt = source[:240] + ('...' if len(source) > 240 else '')
+    return {'title': title, 'problem': problem, 'correction': correction, 'excerpt': excerpt}
+
+
+def position(d):
+    positions = []
+    for o in d.get('provenance', {}).get('origins', ()):
+        block = o.get('block')
+        if isinstance(block, int) and block >= 0:
+            positions.append((block, *(o.get(key) if isinstance(o.get(key), int) else -1
+                                       for key in ('row', 'column', 'paragraph'))))
+    return min(positions) if positions else (float('inf'), 0, 0, 0)
+
+
+def location(d):
+    p = d.get('provenance', {})
+    header = p.get('header') or 'Source location unavailable'
+    match = re.fullmatch(r'quiz_(.+)_(inline|application|final)', header, re.IGNORECASE)
+    if match:
+        middle, scope = match.groups()
+        header = scope.capitalize() + ' quiz' + (' ' + middle if middle.isdigit() else '')
+    elif header.lower().startswith('header:'):
+        header = header.split(':', 1)[1].strip()
+    origins = p.get('origins', ())
+    # Display only equivalent containing locations once. Full original locations
+    # remain intact in technical details, including paragraph/run coordinates.
+    structural = d['code'] in ('SLIDE_STRUCTURE', 'SLIDE_INVALID', 'COMPILER_FAILURE')
+    unique = {}
+    for o in origins:
+        key = (o.get('block'), o.get('cell_id'), o.get('paragraph'))
+        if structural:
+            key = (o.get('block'), o.get('source_slide_id'))
+        unique.setdefault(key, o)
+    fields = {o.get('field') for o in unique.values()}
+    number = question_number(p)
+    context = [f'Question {number}'] if number else []
+    labels = {'image': 'Image column', 'answer': 'English answer column', 'question': 'English question column', 'notes': 'Notes column'}
+    if len(fields) == 1 and next(iter(fields), None) in labels:
+        context.append(labels[next(iter(fields))])
+    elif structural and p.get('slide_type') in ('engage1', 'engage2', 'decision'):
+        context.append({'engage1': 'Engage 1 slide', 'engage2': 'Engage 2 slide', 'decision': 'Decision slide'}[p['slide_type']])
+    tables = sorted({o['table']+1 for o in unique.values() if isinstance(o.get('table'), int)})
+    if tables:
+        context.append('Word table' + ('s ' if len(tables) > 1 else ' ') + ', '.join(map(str, tables)))
+    if len(unique) > 1:
+        context.append(f'{len(unique)} source locations')
+    return header, ' / '.join(context)
+
+
+def present_report(data, success=False, failed=False):
+    data = data or {}
+    items = []
+    for diagnostic in data.get('diagnostics', ()):
+        header, context = location(diagnostic)
+        items.append({**describe(diagnostic), 'severity': diagnostic['severity'], 'header': header,
+                      'context': context, 'technical': json.dumps(diagnostic, indent=2, ensure_ascii=False),
+                      'position': position(diagnostic)})
+    items.sort(key=lambda item: item['position'])  # Stable; unknown positions follow known ones.
+    incomplete = None
+    if data and not data.get('validation_complete', True):
+        if any(d['code'] == 'COMPILER_FAILURE' for d in data.get('diagnostics', ())):
+            incomplete = 'An unexpected failure prevented further processing. Only results from completed checks are available.'
+        else:
+            incomplete = 'Independent content was checked where possible. Invalid content could not undergo later checks, and compilation stopped before publication.'
+    return {'items': items, 'errors': data.get('errors', 0), 'warnings': data.get('warnings', 0),
+            'module': data.get('module', {}), 'incomplete': incomplete,
+            'meaningful_annotations': bool(items and data.get('annotation', {}).get('status') == 'available'
+                                          and data.get('annotation', {}).get('comments', 0) > 0)}
+
+
+def comment_text(diagnostic):
+    d = record(diagnostic)
+    text = describe(d)
+    lines = [d['severity'].capitalize() + ': ' + text['title'], '', text['problem']]
+    if text['correction']:
+        lines.extend(['', 'How to fix: ' + text['correction']])
+    lines.extend(['', 'Code: ' + d['code']])
+    return '\n'.join(lines)
