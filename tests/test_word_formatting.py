@@ -53,7 +53,8 @@ class WordFormattingTests(unittest.TestCase):
         self.doc.save(self.input)
         with (contextlib.redirect_stdout(io.StringIO()),
               patch.object(compiler, "generate_annotated_doc"),
-              patch.object(compiler, "package_runtime")):
+              patch.object(compiler, "package_runtime"),
+              patch.object(compiler, "validate_asset_inputs")):
             kwargs = {} if enabled is None else {"auto_word_formatting": enabled}
             compiler.compile_module(self.input, self.output, **kwargs)
         return json.loads(self.output.read_text(encoding="utf-8"))["slides"]

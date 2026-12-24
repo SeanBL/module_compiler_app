@@ -105,6 +105,14 @@ def convert_to_webp(
         return output_path.name
 
     except Exception as e:
+        from ..diagnostics import CURRENT
+        from ..build_workspace import record_failure
+        report = CURRENT.get()
+        if report:
+            record_failure(report.build_dir, 'image conversion')
+            report.add('ASSET_PROCESSING_FAILED', 'The referenced image could not be converted.',
+                       category='file processing', provenance=report.context, original=input_path.name,
+                       correction='Check that the image can be opened and review failure.log for details.')
         print(
             f"❌ Failed to convert "
             f"{input_path}: {e}"

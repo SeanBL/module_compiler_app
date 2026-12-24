@@ -362,6 +362,13 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
     token = ACTIVE.set(capture)
     try:
         result = _extract_raw_slides(docx_path, auto_word_formatting=auto_word_formatting)
+        from ..diagnostics import CURRENT
+        report = CURRENT.get()
+        if report:
+            for slide in capture.recognized_slides:
+                finish_slide(slide)
+            report.snapshot(capture.index, capture.recognized_slides)
+        result['slides'] = [slide for slide in result['slides'] if id(slide) not in capture.invalid_slides]
         for slide in result["slides"]:
             finish_slide(slide)
         result["source_index"] = capture.index
@@ -385,10 +392,20 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
     no_final_quiz = False
 
     if not metadata["module_title"]:
-        raise ValueError("Missing 'Module title:' in Word document")
+        from ..diagnostics import CURRENT
+        report = CURRENT.get()
+        if report is None:
+            raise ValueError("Missing 'Module title:' in Word document")
+        report.source_error(ValueError("Missing 'Module title:' in Word document"), Provenance(),
+                            'DOCUMENT_MODULE_TITLE_MISSING')
 
     if not metadata["module_id"]:
-        raise ValueError("Missing 'Module id:' in Word document")
+        from ..diagnostics import CURRENT
+        report = CURRENT.get()
+        if report is None:
+            raise ValueError("Missing 'Module id:' in Word document")
+        report.source_error(ValueError("Missing 'Module id:' in Word document"), Provenance(),
+                            'DOCUMENT_MODULE_ID_MISSING')
 
     slides: List[RawSlide] = []
     slide_index = 0
@@ -454,6 +471,7 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
                 )
 
                 capture.start_slide(current_slide)
+                pending_button_labels = []
                 current_slide.quiz_scope = scope
 
                 quiz_questions = []

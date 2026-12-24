@@ -24,6 +24,33 @@
         {% endif %}
       {% endwith %}
 
+      {% if diagnostic_report %}
+      <section class="results">
+        <h2>Compilation diagnostics</h2>
+        <p>{{ diagnostic_report.errors }} blocking errors; {{ diagnostic_report.warnings }} warnings.</p>
+        {% if diagnostic_report.errors %}<p>Compilation is blocked.</p>{% endif %}
+        {% if not diagnostic_report.validation_complete %}<p>Validation is incomplete.</p>{% endif %}
+        {% for reason in diagnostic_report.not_evaluated %}<p>{{ reason }}</p>{% endfor %}
+        {% for diagnostic in diagnostic_report.diagnostics %}
+        <article>
+          <h3>{{ diagnostic.severity|upper }} ? {{ diagnostic.code }}</h3>
+          <p>{{ diagnostic.provenance.header or '' }} {{ diagnostic.provenance.source_slide_id or '' }}</p>
+          <p>{{ diagnostic.provenance.context|join(' / ') }}</p>
+          {% for location in diagnostic.provenance.origins %}
+          <p>Source {{ location.source_slide_id or 'document' }}:
+            {% if location.table is not none %}table {{ location.table + 1 }}, row {{ location.row + 1 }}, column {{ location.column + 1 }}{% else %}block {{ location.block + 1 }}{% endif %}
+            {% if location.paragraph is not none %}, paragraph {{ location.paragraph + 1 }}{% endif %}
+          </p>
+          {% endfor %}
+          {% if diagnostic.original %}<pre>{{ diagnostic.original }}</pre>{% endif %}
+          <p>{{ diagnostic.explanation }}</p>
+          {% if diagnostic.correction %}<p>Suggested correction: {{ diagnostic.correction }}</p>{% endif %}
+        </article>
+        {% endfor %}
+        <a href="{{ url_for('download_diagnostics', build_id=build_id) }}">Download diagnostic report</a>
+      </section>
+      {% endif %}
+
       {% if build_failed and build_id and annotated_available %}
       <section class="results">
         <h2>Fix Required</h2>

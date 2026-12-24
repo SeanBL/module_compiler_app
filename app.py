@@ -16,6 +16,7 @@ from werkzeug.utils import secure_filename
 
 from compiler_bridge import run_compiler_pipeline
 from module_compiler.build_workspace import create_build, record_failure
+from module_compiler.diagnostics import DiagnosticReport, load_report, report_text
 import zipfile
 import tempfile
 import shutil
@@ -134,12 +135,26 @@ def build_module():
         flash("Module built successfully.", "success")
         return render_template("index.html", build_success=True,
                                build_id=result["build_id"],
-                               annotated_available=bool(result.get("annotated_doc")))
+                               annotated_available=bool(result.get("annotated_doc")),
+                               diagnostic_report=load_report(build_dir))
     except Exception as exc:
         record_failure(build_dir, "upload / Flask build")
-        flash(f"Build failed: {exc}", "error")
+        data = load_report(build_dir) or getattr(exc, "diagnostic_report", None)
+        if data is None:
+            report = DiagnosticReport(build_dir)
+            report.stage = 'upload'
+            if isinstance(exc, RuntimeError):
+                report.add('UPLOAD_INVALID', str(exc), category='file processing',
+                           correction='Check the uploaded ZIP package contents.')
+            else:
+                report.failure(exc)
+            report.skipped.append('Document and asset validation were not completed.')
+            report.persist()
+            data = report.data()
+        flash("Build failed. Review the diagnostic report below.", "error")
         return render_template("index.html", build_failed=True, build_id=build_id,
-                               annotated_available=any(build_dir.glob("*_ANNOTATED.docx")))
+                               annotated_available=any(build_dir.glob("*_ANNOTATED.docx")),
+                               diagnostic_report=data)
 
 @app.route("/download/<build_id>", methods=["GET"])
 def download_build(build_id: str):
@@ -225,6 +240,20 @@ def preview_annotated(build_id):
     </body>
     </html>
     """
+
+
+
+@app.route('/diagnostics/<build_id>')
+def download_diagnostics(build_id):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', build_id):
+        abort(404)
+    data = load_report(BUILD_DIR / build_id)
+    if data is None:
+        abort(404)
+    from flask import Response
+    return Response(report_text(data), mimetype='text/plain',
+                    headers={'Content-Disposition': 'attachment; filename="diagnostics.txt"'})
+
 
 if __name__ == "__main__":
     def open_browser():

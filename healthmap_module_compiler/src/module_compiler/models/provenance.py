@@ -127,10 +127,13 @@ class WordSourceIndex:
 
 class Capture:
     def __init__(self):
+        self.invalid_slides = set()
+        self.recognized_slides = []
         self.index = None
         self.current = Provenance()
 
     def start_slide(self, slide):
+        self.recognized_slides.append(slide)
         origins = self.current.origins
         first = origins[0] if origins else None
         sid = f'word:b{first.block}:{first.cell_id or "paragraph"}' if first else None
@@ -170,8 +173,16 @@ def finalizing_slide(slide):
                               slide_type=slide.slide_type)
     try:
         yield
-    except Exception:
-        raise
+    except ValueError as error:
+        from ..diagnostics import CURRENT
+        report = CURRENT.get()
+        if report is None:
+            raise
+        report.source_error(error, capture.current, 'SLIDE_STRUCTURE')
+        report.skipped.append('Invalid source slide ' + str(capture.current.source_slide_id) +
+                              ' excluded from later validation.')
+        capture.invalid_slides.add(id(slide))
+        capture.current = lookahead
     else:
         capture.current = lookahead
 

@@ -14,6 +14,7 @@ from ..models.blocks import (
 )
 
 from ..models.provenance import derived
+from ..diagnostics import CURRENT
 import re
 
 
@@ -39,28 +40,39 @@ def normalize_slides(raw_slides: List[RawSlide]) -> List[RawSlide]:
     normalized: List[RawSlide] = []
 
     for slide in raw_slides:
-        slide = _normalize_header(slide)
-        slide = _normalize_slide_type(slide)
+        if CURRENT.get():
+            CURRENT.get().context = slide.provenance
+        try:
+            slide = _normalize_header(slide)
+            slide = _normalize_slide_type(slide)
 
-        if slide.slide_type == "panel":
-            slide = _normalize_panel(slide)
+            if slide.slide_type == "panel":
+                slide = _normalize_panel(slide)
 
-        elif slide.slide_type == "quiz":
-            slide = _normalize_quiz(slide)
+            elif slide.slide_type == "quiz":
+                slide = _normalize_quiz(slide)
 
-        elif slide.slide_type == "engage1":
-            slide = _normalize_engage1(slide)
+            elif slide.slide_type == "engage1":
+                slide = _normalize_engage1(slide)
 
-        elif slide.slide_type == "engage2":
-            slide = _normalize_engage2(slide)
+            elif slide.slide_type == "engage2":
+                slide = _normalize_engage2(slide)
         
-        elif slide.slide_type == "decision":
-            slide = _normalize_decision(slide)
+            elif slide.slide_type == "decision":
+                slide = _normalize_decision(slide)
 
-        else:
-            raise ValueError(
-                f"Unknown slide_type: {slide.slide_type}"
-            )
+            else:
+                raise ValueError(
+                    f"Unknown slide_type: {slide.slide_type}"
+                )
+
+        except ValueError as error:
+            report = CURRENT.get()
+            if report is None:
+                raise
+            report.source_error(error, slide.provenance, 'SLIDE_INVALID')
+            report.skipped.append('Invalid slide ' + str(slide.provenance.source_slide_id) + ' was not converted.')
+            continue
 
         normalized.append(slide)
 
@@ -258,7 +270,14 @@ def _normalize_quiz(slide: RawSlide) -> RawSlide:
     normalized_questions: List[RawQuizQuestion] = []
 
     for q in questions:
-        normalized_questions.append(_normalize_question(q, slide.slide_id))
+        try:
+            normalized_questions.append(_normalize_question(q, slide.slide_id))
+        except ValueError as error:
+            report = CURRENT.get()
+            if report is None:
+                raise
+            report.source_error(error, q.provenance, 'QUIZ_QUESTION_INVALID')
+            report.skipped.append('Invalid quiz question excluded from runtime conversion.')
 
     slide = slide.model_copy(
         update={

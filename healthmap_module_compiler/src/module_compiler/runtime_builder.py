@@ -184,7 +184,11 @@ def build_module(module_id: str, raw_slides: List[RawSlide]) -> Module:
     slides = []
 
     for s in raw_slides:
-        converted = convert_slide(s)
+        try:
+            converted = convert_slide(s)
+        except Exception as error:
+            error.source_provenance = s.provenance
+            raise
 
         if isinstance(converted, list):
             slides.extend(converted)

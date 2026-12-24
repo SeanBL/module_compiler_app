@@ -14,6 +14,7 @@ if not getattr(sys, 'frozen', False):
     sys.path.insert(0, str(SRC_PATH))
 from module_compiler.compile_module import compile_module
 from module_compiler.build_workspace import create_build, record_failure
+from module_compiler.diagnostics import external_failure
 
 
 def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
@@ -31,12 +32,14 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
         if build_id != build_dir.name or build_dir.parent.resolve() != Path(builds_root).resolve():
             raise ValueError("Build directory does not match reserved identifier/root")
     build_id = build_dir.name
+    compiled = False
     try:
         output_dir = compile_module(
             input_docx, build_dir / "module.json", build_dir=build_dir,
             build_id=build_id, assets_dir=assets_dir, resources_dir=resources_dir,
             auto_word_formatting=auto_word_formatting,
         )
+        compiled = True
         # Archive privately, then publish with a same-filesystem atomic rename.
         # The public ZIP is also the completion gate used by preview routes.
         staged_zip = Path(shutil.make_archive(
@@ -52,6 +55,8 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
         # Finish all fallible result preparation before making the ZIP visible.
         staged_zip.rename(zip_path)
         return result
-    except Exception:
+    except Exception as error:
         record_failure(build_dir, "pipeline / archive publication")
+        if compiled:
+            external_failure(build_dir, "archive publication", error)
         raise

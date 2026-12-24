@@ -8,6 +8,8 @@ import shutil
 import tempfile
 import os
 from .build_workspace import create_build, record_failure
+from .diagnostics import CURRENT, DiagnosticReport
+from .models.provenance import Provenance, SourceLocation
 
 from .stage1.structural_extractor import extract_raw_slides
 from .stage2.normalize import normalize_slides
@@ -47,6 +49,8 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
         build_dir.mkdir(parents=True, exist_ok=True)
     work = build_dir / "work"
     work.mkdir()  # Exclusive claim; a repeated attempt must not touch old output.
+    report = DiagnosticReport(build_dir)
+    token = CURRENT.set(report)
     try:
         inputs = work / "input"
         inputs.mkdir()
@@ -67,6 +71,8 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
                         auto_word_formatting=auto_word_formatting,
                         assets_dir=inputs / "assets", resources_dir=inputs / "resources",
                         export_dir=staged_package)
+        report.block()
+        report.stage = "publication"
         # Keep the legacy development JSON contract without early overwrites.
         output_path.parent.mkdir(parents=True, exist_ok=True)
         # This temporary file is unique to this attempt and on the target filesystem.
@@ -83,10 +89,19 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
             except Exception:
                 record_failure(build_dir, "temporary JSON cleanup")
         print(f"Build {build_dir.name}: {final_dir}")
+        report.source_map["complete"] = True
+        report.completed.append("publication")
+        report.persist()
         return final_dir
-    except Exception:
+    except Exception as error:
         record_failure(build_dir, "compilation")
+        try:
+            report.failure(error)
+        except Exception:
+            record_failure(build_dir, "diagnostic failure handling")
         raise
+    finally:
+        CURRENT.reset(token)
 
 
 def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
@@ -105,6 +120,8 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     else:
         annotated_doc_path = output_path.parent / f"{input_path.stem}_ANNOTATED.docx"
 
+    report = CURRENT.get()
+    report.stage = "extraction"
     error_slide_id = None
 
     try:
@@ -122,11 +139,20 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
         raise RuntimeError(f"{e}{annotation_note}") from e
 
     # ✅ ALWAYS generate annotated doc on success (no highlight)
-    generate_annotated_doc(
-        input_path,
-        annotated_doc_path,
-        error_slide_id=None
-    )
+    report.completed.append("extraction")
+    report.snapshot(stage1_output.get("source_index"))
+    report.stage = "annotation"
+    try:
+        generate_annotated_doc(
+            input_path,
+            annotated_doc_path,
+            error_slide_id=None
+        )
+    except Exception:
+        record_failure(build_dir, 'annotation')
+        if not any(d.severity == 'error' for d in report.items):
+            raise
+
 
     raw_slides = stage1_output["slides"]
 
@@ -144,6 +170,7 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
 
     print("================================\n")
 
+    report.stage = "normalization"
     # Step 2: Normalize (Stage 2)
     try:
         normalized_slides = normalize_slides(raw_slides)
@@ -158,15 +185,20 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
         slide.slide_type == "quiz" and slide.quiz_scope == "final"
         for slide in normalized_slides
     ):
-        raise RuntimeError(
+        report.source_error(ValueError(
             "[[NO_FINAL_QUIZ]] conflicts with an explicitly authored final quiz. "
-            "Remove the command or the explicit final quiz from the Word document."
-        )
+            "Remove the command or the explicit final quiz from the Word document."),
+            next(s.provenance for s in normalized_slides if s.slide_type == 'quiz' and s.quiz_scope == 'final'),
+            'QUIZ_COMMAND_CONFLICT')
+        report.block()
 
     # Debug counts
     print(f"Stage 1 slides: {len(raw_slides)}")
     print(f"Stage 2 slides: {len(normalized_slides)}")
 
+    report.completed.append("normalization")
+    report.context = Provenance()
+    report.stage = "quiz assembly"
     # Step 2.5: Build Final Quiz (merge inline → final)
     normalized_slides = build_final_quiz(
         normalized_slides,
@@ -193,12 +225,22 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     print("🧠 INLINE QUESTION COUNT:", inline_count)
     print("🎯 FINAL QUESTION COUNT:", final_count)
 
+    report.completed.append("quiz assembly")
+    report.stage = "runtime generation"
     # Step 3: Build runtime module
     module = build_module(
-        module_id=stage1_output["module_id"],
+        module_id=stage1_output["module_id"] or "",
         raw_slides=normalized_slides,
     )
 
+    report.completed.append('runtime generation')
+    report.snapshot(mapping=module._source_map)
+    report.stage = 'asset validation'
+    validate_asset_inputs(module, assets_dir)
+    report.completed.append('asset validation')
+    report.block()
+    report.stage = 'packaging'
+    report.context = Provenance()
     # Step 4: Write JSON (development output copy)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     final_json = {
@@ -218,13 +260,8 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     package_runtime(module, input_path, stage1_output, assets_dir=assets_dir,
                     resources_dir=resources_dir, export_dir=export_dir)
 
-    from dataclasses import asdict
-    source_map = dict(module._source_map)
-    source_map["source_slides"] = [asdict(slide.provenance) for slide in raw_slides]
-    source_map["document"] = [asdict(location) for location in stage1_output["source_index"].locations]
-    (build_dir / "source_map.json").write_text(
-        json.dumps(source_map, indent=2, ensure_ascii=False), encoding="utf-8")
-
+    report.snapshot(mapping=module._source_map)
+    report.completed.append('packaging')
 
     print(f"✅ Compiled module: {input_path.name}")
     print(f"📄 Slides: {len(module.slides)}")
@@ -306,6 +343,51 @@ def stage3_audit(module, export_assets_dir: Path):
 # 🔹 Runtime Packaging
 # --------------------------------------------------
 
+def build_asset_lookup(assets_source_dir):
+    # Build case-insensitive lookup
+    source_files = list(assets_source_dir.iterdir())
+    asset_lookup = {}
+
+    for p in source_files:
+        if p.is_file():
+            key = normalize_filename(p.stem)
+            if key in asset_lookup:
+                report = CURRENT.get()
+                if report:
+                    report.add('ASSET_DUPLICATE_STEM', 'Multiple assets share the same normalized stem.',
+                               severity='warning', category='asset', original=p.stem,
+                               correction='Use distinct asset stems to avoid ambiguous selection.')
+                print(f"⚠️ WARNING: Duplicate asset stem detected: {p.stem}")
+            asset_lookup[key] = p
+
+    return asset_lookup
+
+
+def asset_provenance(reference):
+    report = CURRENT.get()
+    entries = report.source_map.get('assets', {}).get(reference, []) if report else []
+    if not entries:
+        return Provenance()
+    data = entries[0]
+    # A shared missing reference may originate in several distinct source slides.
+    owners = {entry['source_slide_id'] for entry in entries}
+    origins = tuple(SourceLocation(**o) for entry in entries for o in entry['origins'])
+    return Provenance(origins, data['source_slide_id'] if len(owners) == 1 else None,
+                      data['header'] if len(owners) == 1 else None,
+                      data['slide_type'] if len(owners) == 1 else None,
+                      tuple(data['context']) if len(owners) == 1 else (), data['generated'])
+
+
+def validate_asset_inputs(module, assets_dir):
+    lookup = build_asset_lookup(assets_dir)
+    report = CURRENT.get()
+    for reference in sorted(collect_image_references(module)):
+        if normalize_filename(reference) not in lookup and report:
+            report.add('ASSET_NOT_FOUND', 'Missing assets: ' + reference, category='asset',
+                       provenance=asset_provenance(reference), original=reference,
+                       correction='Include the referenced file in the uploaded assets folder, or correct its reference.')
+
+
 def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path,
                     resources_dir: Path, export_dir: Path) -> Path:
     BASE_DIR = Path(__file__).resolve().parent
@@ -354,16 +436,7 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
     used_images = collect_image_references(module)
     missing_assets = []
 
-    # Build case-insensitive lookup
-    source_files = list(assets_source_dir.iterdir())
-    asset_lookup = {}
-
-    for p in source_files:
-        if p.is_file():
-            key = normalize_filename(p.stem)
-            if key in asset_lookup:
-                print(f"⚠️ WARNING: Duplicate asset stem detected: {p.stem}")
-            asset_lookup[key] = p
+    asset_lookup = build_asset_lookup(assets_source_dir)
 
     filename_map = {}
 
@@ -376,6 +449,8 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
             continue
 
         source_path = asset_lookup[key]
+        if CURRENT.get():
+            CURRENT.get().context = asset_provenance(img_name)
 
         ext = source_path.suffix.lower()
 
@@ -507,6 +582,9 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
 
             filename_map[img_name] = normalized_name
 
+    if CURRENT.get():
+        CURRENT.get().context = Provenance()
+        CURRENT.get().block()
     if missing_assets:
         missing_assets_sorted = sorted(set(missing_assets))
         raise RuntimeError(
