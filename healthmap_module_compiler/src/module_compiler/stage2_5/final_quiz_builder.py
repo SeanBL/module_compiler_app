@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import List, Dict, Set
 
+from dataclasses import replace
+from ..models.provenance import Provenance
 from ..models.raw_models import RawSlide, RawQuizQuestion
 
 
@@ -70,6 +72,7 @@ def build_final_quiz(
             quiz_questions=_deduplicate_questions(inline_questions),
         )
 
+        new_slide._provenance = Provenance(generated=True, context=("automatic_final_quiz",))
         slides.append(new_slide)
         return slides
 
@@ -114,6 +117,17 @@ def _deduplicate_questions(
         key = _normalize_prompt(q.prompt)
 
         if key in seen:
+            index = next(i for i, previous in enumerate(deduped)
+                         if _normalize_prompt(previous.prompt) == key)
+            previous = deduped[index]
+            merged = previous.model_copy(deep=True)
+            merged._provenance = replace(previous.provenance, origins=tuple(dict.fromkeys(
+                (*previous.provenance.origins, *q.provenance.origins))))
+            for option in merged.options:
+                matching = [o for o in q.options if o.id == option.id and o.text == option.text]
+                option._provenance = replace(option.provenance, origins=tuple(dict.fromkeys(
+                    (*option.provenance.origins, *(origin for o in matching for origin in o.provenance.origins)))))
+            deduped[index] = merged
             continue
 
         seen.add(key)

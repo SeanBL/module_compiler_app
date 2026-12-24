@@ -218,6 +218,14 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     package_runtime(module, input_path, stage1_output, assets_dir=assets_dir,
                     resources_dir=resources_dir, export_dir=export_dir)
 
+    from dataclasses import asdict
+    source_map = dict(module._source_map)
+    source_map["source_slides"] = [asdict(slide.provenance) for slide in raw_slides]
+    source_map["document"] = [asdict(location) for location in stage1_output["source_index"].locations]
+    (build_dir / "source_map.json").write_text(
+        json.dumps(source_map, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
     print(f"✅ Compiled module: {input_path.name}")
     print(f"📄 Slides: {len(module.slides)}")
     print(f"📦 Output: {output_path}")
@@ -564,6 +572,11 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
     # 🔹 Stage 3 Audit
     # --------------------------------------------------
 
+    module._source_map["resolved_assets"] = {
+        final: [origin for original, entries in module._source_map.get("assets", {}).items()
+                if filename_map.get(original, original) == final for origin in entries]
+        for final in filename_map.values()
+    }
     stage3_audit(module, export_assets_dir)
 
     print(f"📦 Runtime package created at: {export_dir}")

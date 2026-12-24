@@ -13,6 +13,7 @@ from ..models.blocks import (
     BulletItem,
 )
 
+from ..models.provenance import derived
 import re
 
 
@@ -177,13 +178,13 @@ def normalize_bullets(block: BulletsBlock) -> BulletsBlock:
         text, modifiers = parse_style_modifiers(text, item.modifiers)
 
         normalized_items.append(
-            BulletItem(
+            derived(item, BulletItem,
                 text=text,
                 modifiers=modifiers
             )
         )
 
-    return BulletsBlock(
+    return derived(block, BulletsBlock,
         type="bullets",
         items=normalized_items
     )
@@ -213,7 +214,7 @@ def _normalize_panel(slide: RawSlide) -> RawSlide:
 
             if text:
                 normalized_blocks.append(
-                    ParagraphBlock(
+                    derived(block, ParagraphBlock,
                         type="paragraph",
                         text=text,
                         image=block.image,
@@ -306,7 +307,7 @@ def _normalize_question(
         seen_ids.add(opt_id)
 
         normalized_options.append(
-            RawQuizOption(
+            derived(opt, RawQuizOption,
                 id=opt_id,
                 text=opt.text.strip(),
             )
@@ -332,7 +333,7 @@ def _normalize_question(
         else None
     )
 
-    return RawQuizQuestion(
+    return derived(question, RawQuizQuestion,
         prompt=question.prompt.strip(),
         options=normalized_options,
         correct_option_id=correct_id,
@@ -382,7 +383,7 @@ def _normalize_engage1(slide: RawSlide) -> RawSlide:
 
             if text:
                 normalized_intro.append(
-                    ParagraphBlock(
+                    derived(block, ParagraphBlock,
                         type="paragraph",
                         text=text,
                         image=block.image,
@@ -432,7 +433,7 @@ def _normalize_engage1(slide: RawSlide) -> RawSlide:
 
                 if text:
                     normalized_blocks.append(
-                        ParagraphBlock(
+                        derived(block, ParagraphBlock,
                             type="paragraph",
                             text=text,
                             image=block.image,
@@ -492,7 +493,7 @@ def _normalize_engage2(slide: RawSlide) -> RawSlide:
 
             if text:
                 normalized_intro.append(
-                    ParagraphBlock(
+                    derived(block, ParagraphBlock,
                         type="paragraph",
                         text=text,
                         image=block.image,
@@ -528,7 +529,7 @@ def _normalize_engage2(slide: RawSlide) -> RawSlide:
 
                 if text:
                     normalized_blocks.append(
-                        ParagraphBlock(
+                        derived(block, ParagraphBlock,
                             type="paragraph",
                             text=text,
                             image=block.image,

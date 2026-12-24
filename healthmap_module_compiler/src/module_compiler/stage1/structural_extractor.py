@@ -9,6 +9,10 @@ from docx.document import Document as _Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from dataclasses import replace
+from ..models.provenance import (ACTIVE, Capture, WordSourceIndex, Provenance,
+                                 finish_slide, union_origins, finalizing_slide)
+
 from .word_formatting import apply_word_formatting
 from .theme_colors import DocumentThemeColors
 
@@ -184,9 +188,12 @@ def extract_cell_blocks(cell, pending_formatting=None) -> List[Block]:
                     items=bullet_items
                 )
             )
+            blocks[-1]._provenance = replace(blocks[-1].provenance, origins=union_origins(bullet_items))
             bullet_items = []
 
     for p in cell.paragraphs:
+        if ACTIVE.get() is not None:
+            ACTIVE.get().paragraph(p)
         text = normalize(p.text)
         if not text:
             flush_bullets()
@@ -351,9 +358,30 @@ def finalize_engage2_slide(slide: RawSlide) -> None:
 # --------------------------------------------------
 
 def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -> dict:
+    capture = Capture()
+    token = ACTIVE.set(capture)
+    try:
+        result = _extract_raw_slides(docx_path, auto_word_formatting=auto_word_formatting)
+        for slide in result["slides"]:
+            finish_slide(slide)
+        result["source_index"] = capture.index
+        return result
+    except Exception as error:
+        # Inventory survives missing metadata/headers and other recognition failures.
+        error.source_index = capture.index
+        error.source_provenance = capture.current
+        raise
+    finally:
+        ACTIVE.reset(token)
+
+
+def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -> dict:
     pending_formatting = [] if auto_word_formatting else None
     doc = Document(str(docx_path))
+    capture = ACTIVE.get()
+    capture.index = WordSourceIndex(doc)
     metadata = extract_module_metadata(doc)
+    capture.current = Provenance()
     no_final_quiz = False
 
     if not metadata["module_title"]:
@@ -382,6 +410,7 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
         # Paragraph blocks (markers)
         # -----------------------------
         if isinstance(block, Paragraph):
+            capture.paragraph(block)
             text = normalize(block.text)
 
             # Skip metadata rows
@@ -395,23 +424,24 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
 
                 # Properly finalize previous slide first
                 if current_slide is not None:
+                    with finalizing_slide(current_slide):
 
-                    if current_slide.slide_type == "engage1":
-                        finalize_engage1_slide(current_slide, pending_button_labels)
+                        if current_slide.slide_type == "engage1":
+                            finalize_engage1_slide(current_slide, pending_button_labels)
 
-                        # 🔥 CRITICAL RESET
-                        pending_button_labels = []
-                        current_slide.body = None
+                            # 🔥 CRITICAL RESET
+                            pending_button_labels = []
+                            current_slide.body = None
 
-                    if current_slide.slide_type == "engage2":
-                        finalize_engage2_slide(current_slide)
+                        if current_slide.slide_type == "engage2":
+                            finalize_engage2_slide(current_slide)
 
-                    if current_slide.slide_type == "quiz":
-                        current_slide.quiz_questions = quiz_questions
-                        current_slide.quiz_type = "mcq"
-                        quiz_questions = []
+                        if current_slide.slide_type == "quiz":
+                            current_slide.quiz_questions = quiz_questions
+                            current_slide.quiz_type = "mcq"
+                            quiz_questions = []
 
-                    slides.append(current_slide)
+                        slides.append(current_slide)
 
                 slide_index += 1
 
@@ -423,6 +453,7 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
                     slide_type="quiz",
                 )
 
+                capture.start_slide(current_slide)
                 current_slide.quiz_scope = scope
 
                 quiz_questions = []
@@ -445,6 +476,7 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
 
         while row_idx < len(tbl.rows):
             row = tbl.rows[row_idx]
+            capture.row(row, (), None)
             first_cell = normalize(row.cells[0].text)
 
             # -----------------------------
@@ -454,87 +486,88 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
 
                 # finalize previous slide
                 if current_slide is not None:
+                    with finalizing_slide(current_slide):
 
-                    if current_slide.slide_type == "engage1":
+                        if current_slide.slide_type == "engage1":
 
-                        if not pending_button_labels:
-                            raise ValueError(
-                                f"Engage1 slide {current_slide.slide_id} has no buttons"
+                            if not pending_button_labels:
+                                raise ValueError(
+                                    f"Engage1 slide {current_slide.slide_id} has no buttons"
+                                )
+
+                            if not current_slide.body or not any(
+                                isinstance(block, (ParagraphBlock, BulletsBlock))
+                                for section in current_slide.body
+                                for block in section
+                            ):
+                                raise ValueError(
+                                    f"Engage1 slide {current_slide.slide_id} has no content blocks"
+                                )
+
+                            sections = current_slide.body
+
+                            intro = sections[0]
+                            groups = sections[1:]
+
+                            intro_image = (
+                                engage1_section_images[0]
+                                if engage1_section_images
+                                else None
                             )
 
-                        if not current_slide.body or not any(
-                            isinstance(block, (ParagraphBlock, BulletsBlock))
-                            for section in current_slide.body
-                            for block in section
-                        ):
-                            raise ValueError(
-                                f"Engage1 slide {current_slide.slide_id} has no content blocks"
-                            )
+                            group_images = engage1_section_images[1:]
 
-                        sections = current_slide.body
+                            if len(groups) != len(pending_button_labels):
+                                raise ValueError(
+                                    f"Engage1 slide {current_slide.slide_id} has {len(groups)} sections but {len(pending_button_labels)} buttons."
+                                )
 
-                        intro = sections[0]
-                        groups = sections[1:]
+                            engage1_items = []
 
-                        intro_image = (
-                            engage1_section_images[0]
-                            if engage1_section_images
-                            else None
-                        )
-
-                        group_images = engage1_section_images[1:]
-
-                        if len(groups) != len(pending_button_labels):
-                            raise ValueError(
-                                f"Engage1 slide {current_slide.slide_id} has {len(groups)} sections but {len(pending_button_labels)} buttons."
-                            )
-
-                        engage1_items = []
-
-                        for index, (label, group) in enumerate(
-                            zip(pending_button_labels, groups)
-                        ):
-                            engage1_items.append(
-                                RawEngage1Item(
-                                    label=label,
-                                    body=group,
-                                    image=(
-                                        group_images[index]
-                                        if index < len(group_images)
-                                        else None
+                            for index, (label, group) in enumerate(
+                                zip(pending_button_labels, groups)
+                            ):
+                                engage1_items.append(
+                                    RawEngage1Item(
+                                        label=label,
+                                        body=group,
+                                        image=(
+                                            group_images[index]
+                                            if index < len(group_images)
+                                            else None
+                                        )
                                     )
                                 )
+
+                            current_slide.engage1_items = engage1_items
+                            current_slide.engage1_intro = intro
+                            current_slide.engage1_intro_image = intro_image
+                            current_slide.body = None
+
+                        if current_slide.slide_type == "engage2":
+                            finalize_engage2_slide(current_slide)
+
+                        if current_slide.slide_type == "quiz":
+                            current_slide.quiz_questions = quiz_questions
+                            current_slide.quiz_type = "mcq"
+                            quiz_questions = []
+
+                        slides.append(current_slide)
+
+                        # attach inline quiz slide
+                        if quiz_inline_questions:
+                            slide_index += 1
+                            quiz_slide = RawSlide(
+                                slide_id=f"slide_{slide_index:03d}",
+                                header=f"{current_slide.header} (Quiz)",
+                                slide_type="quiz",
                             )
+                            quiz_slide.quiz_questions = quiz_inline_questions
+                            quiz_slide.quiz_type = "mcq"
+                            slides.append(quiz_slide)
 
-                        current_slide.engage1_items = engage1_items
-                        current_slide.engage1_intro = intro
-                        current_slide.engage1_intro_image = intro_image
-                        current_slide.body = None
-
-                    if current_slide.slide_type == "engage2":
-                        finalize_engage2_slide(current_slide)
-
-                    if current_slide.slide_type == "quiz":
-                        current_slide.quiz_questions = quiz_questions
-                        current_slide.quiz_type = "mcq"
-                        quiz_questions = []
-
-                    slides.append(current_slide)
-
-                    # attach inline quiz slide
-                    if quiz_inline_questions:
-                        slide_index += 1
-                        quiz_slide = RawSlide(
-                            slide_id=f"slide_{slide_index:03d}",
-                            header=f"{current_slide.header} (Quiz)",
-                            slide_type="quiz",
-                        )
-                        quiz_slide.quiz_questions = quiz_inline_questions
-                        quiz_slide.quiz_type = "mcq"
-                        slides.append(quiz_slide)
-
-                        quiz_inline_questions = []
-                        quiz_inline_mode = False
+                            quiz_inline_questions = []
+                            quiz_inline_mode = False
 
                 slide_index += 1
                 engage1_items = []
@@ -547,6 +580,7 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
                     slide_type="panel",
                 )
 
+                capture.start_slide(current_slide)
                 label_row = tbl.rows[row_idx + 1]
                 col_labels = [
                     canonical_col_label(c.text) for c in label_row.cells
@@ -556,6 +590,8 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
 
                 row_idx += 2
                 continue
+
+            capture.row(row, ("question", "answer", "notes") if quiz_inline_mode else col_labels, current_slide)
 
             # Module commands must be read before quiz/empty-row early exits.
             for label, cell in zip(col_labels, row.cells):
@@ -590,6 +626,10 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
 
                 for line in q_lines:
                     if len(line) > 2 and line[1] == "." and line[0].isalpha():
+                        capture.current = replace(capture.current, origins=tuple(
+                            replace(capture.index.paragraphs[p._p], source_slide_id=current_slide.provenance.source_slide_id)
+                            for p in row.cells[0].paragraphs
+                            if line in p.text))
                         options.append(
                             RawQuizOption(
                                 id=line[0].upper(),
@@ -625,6 +665,7 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
                     # ----------------------------------------
                     if not options and correct_option_id.lower() in ("true", "false"):
 
+                        capture.current = Provenance(generated=True)
                         options = [
                             RawQuizOption(id="A", text="True"),
                             RawQuizOption(id="B", text="False"),
@@ -634,6 +675,7 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
                             "A" if correct_option_id.lower() == "true" else "B"
                         )
 
+                    capture.row(row, ("question", "answer", "notes") if quiz_inline_mode else col_labels, current_slide)
                     quiz_questions.append(
                         RawQuizQuestion(
                             prompt=prompt,
@@ -860,86 +902,87 @@ def extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) -
 
     # finalize last slide
     if current_slide is not None:
+        with finalizing_slide(current_slide):
 
-        if current_slide.slide_type == "engage1":
+            if current_slide.slide_type == "engage1":
 
-            if not pending_button_labels:
-                raise ValueError(
-                    f"Engage1 slide {current_slide.slide_id} has no buttons"
+                if not pending_button_labels:
+                    raise ValueError(
+                        f"Engage1 slide {current_slide.slide_id} has no buttons"
+                    )
+
+                if not current_slide.body or not any(
+                    isinstance(block, (ParagraphBlock, BulletsBlock))
+                    for section in current_slide.body
+                    for block in section
+                ):
+                    raise ValueError(
+                        f"Engage1 slide {current_slide.slide_id} has no content blocks"
+                    )
+
+                sections = current_slide.body
+
+                intro = sections[0]
+                groups = sections[1:]
+
+                intro_image = (
+                    engage1_section_images[0]
+                    if engage1_section_images
+                    else None
                 )
 
-            if not current_slide.body or not any(
-                isinstance(block, (ParagraphBlock, BulletsBlock))
-                for section in current_slide.body
-                for block in section
-            ):
-                raise ValueError(
-                    f"Engage1 slide {current_slide.slide_id} has no content blocks"
-                )
+                group_images = engage1_section_images[1:]
 
-            sections = current_slide.body
+                if len(groups) != len(pending_button_labels):
+                    raise ValueError(
+                        f"Engage1 slide {current_slide.slide_id} has {len(groups)} sections but {len(pending_button_labels)} buttons."
+                    )
 
-            intro = sections[0]
-            groups = sections[1:]
+                engage1_items = []
 
-            intro_image = (
-                engage1_section_images[0]
-                if engage1_section_images
-                else None
-            )
-
-            group_images = engage1_section_images[1:]
-
-            if len(groups) != len(pending_button_labels):
-                raise ValueError(
-                    f"Engage1 slide {current_slide.slide_id} has {len(groups)} sections but {len(pending_button_labels)} buttons."
-                )
-
-            engage1_items = []
-
-            for index, (label, group) in enumerate(
-                zip(pending_button_labels, groups)
-            ):
-                engage1_items.append(
-                    RawEngage1Item(
-                        label=label,
-                        body=group,
-                        image=(
-                            group_images[index]
-                            if index < len(group_images)
-                            else None
+                for index, (label, group) in enumerate(
+                    zip(pending_button_labels, groups)
+                ):
+                    engage1_items.append(
+                        RawEngage1Item(
+                            label=label,
+                            body=group,
+                            image=(
+                                group_images[index]
+                                if index < len(group_images)
+                                else None
+                            )
                         )
                     )
-                )
 
-            current_slide.engage1_items = engage1_items
-            current_slide.engage1_intro = intro
-            current_slide.engage1_intro_image = intro_image
-            current_slide.body = None
+                current_slide.engage1_items = engage1_items
+                current_slide.engage1_intro = intro
+                current_slide.engage1_intro_image = intro_image
+                current_slide.body = None
 
-        if current_slide.slide_type == "engage2":
-            finalize_engage2_slide(current_slide)
+            if current_slide.slide_type == "engage2":
+                finalize_engage2_slide(current_slide)
 
-        if current_slide.slide_type == "decision":
+            if current_slide.slide_type == "decision":
 
-          buttons = current_slide.decision_buttons or []
+              buttons = current_slide.decision_buttons or []
 
-          if len(buttons) != 2:
-              raise ValueError(
-                  f"Decision slide {current_slide.slide_id} "
-                  f"must contain exactly 2 buttons. "
-                  f"Found: {len(buttons)}"
-              )
+              if len(buttons) != 2:
+                  raise ValueError(
+                      f"Decision slide {current_slide.slide_id} "
+                      f"must contain exactly 2 buttons. "
+                      f"Found: {len(buttons)}"
+                  )
 
-          if not current_slide.body:
-              raise ValueError(
-                  f"Decision slide {current_slide.slide_id} "
-                  f"has no content blocks"
-              )
+              if not current_slide.body:
+                  raise ValueError(
+                      f"Decision slide {current_slide.slide_id} "
+                      f"has no content blocks"
+                  )
 
-        if current_slide.slide_type == "quiz":
-            current_slide.quiz_questions = quiz_questions
-            current_slide.quiz_type = "mcq"
+            if current_slide.slide_type == "quiz":
+                current_slide.quiz_questions = quiz_questions
+                current_slide.quiz_type = "mcq"
 
         print(current_slide)
         slides.append(current_slide)

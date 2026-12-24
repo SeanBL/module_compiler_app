@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import List, Optional, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 from typing import Union, List, Dict
 
 # -------------------------
@@ -117,6 +117,7 @@ Slide = PanelSlide | Engage1Slide | Engage2Slide | QuizSlide | DecisionSlide
 # -------------------------
 
 class Module(BaseModel):
+    _source_map: dict = PrivateAttr(default_factory=dict)
     module_id: str
     version: str = Field(default="1.0")
     slides: List[Slide]

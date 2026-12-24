@@ -1,20 +1,20 @@
 from __future__ import annotations
 
 from typing import List, Literal, Optional
-from pydantic import BaseModel
+from .provenance import SourceModel
 
 
-class ParagraphBlock(BaseModel):
+class ParagraphBlock(SourceModel):
     type: Literal["paragraph"]
     text: str
     image: Optional[str] = None
     modifiers: List[str] = []
 
-class BulletsBlock(BaseModel):
+class BulletsBlock(SourceModel):
     type: Literal["bullets"]
     items: List[BulletItem]
 
-class BulletItem(BaseModel):
+class BulletItem(SourceModel):
     text: str
     modifiers: list[str] = []
 

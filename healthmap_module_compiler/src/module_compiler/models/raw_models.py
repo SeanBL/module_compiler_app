@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import List, Optional, Literal
-from pydantic import BaseModel
+from .provenance import SourceModel
 
 from .blocks import Block
 
@@ -9,7 +9,7 @@ from .blocks import Block
 RawSlideType = Literal["panel", "engage1", "engage2", "quiz", "decision"]
 
 
-class RawEngage1Item(BaseModel):
+class RawEngage1Item(SourceModel):
     label: str
     body: List[Block]
     image: Optional[str] = None
@@ -17,19 +17,19 @@ class RawEngage1Item(BaseModel):
     pdf: str | None = None
 
 
-class RawQuizOption(BaseModel):
+class RawQuizOption(SourceModel):
     id: str
     text: str
 
 
-class RawQuizQuestion(BaseModel):
+class RawQuizQuestion(SourceModel):
     prompt: str
     options: List[RawQuizOption]
     correct_option_id: str
     explanation: Optional[str] = None
 
 
-class RawSlide(BaseModel):
+class RawSlide(SourceModel):
     slide_id: str
     header: str
     slide_type: RawSlideType

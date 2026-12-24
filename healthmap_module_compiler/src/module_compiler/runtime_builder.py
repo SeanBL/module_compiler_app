@@ -191,10 +191,11 @@ def build_module(module_id: str, raw_slides: List[RawSlide]) -> Module:
         else:
             slides.append(converted)
 
-    return Module(
-        module_id=module_id,
-        slides=slides,
-    )
+    module = Module(module_id=module_id, slides=slides)
+    from .models.provenance import runtime_source_map
+    module._source_map = runtime_source_map(raw_slides)
+    return module
+
 
 def build_disclaimer_slide():
     return PanelSlide(
