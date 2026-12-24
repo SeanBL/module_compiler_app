@@ -13,6 +13,7 @@ from ..models.blocks import (
     BulletItem,
 )
 
+from dataclasses import replace
 from ..models.provenance import derived
 from ..diagnostics import CURRENT
 import re
@@ -276,7 +277,9 @@ def _normalize_quiz(slide: RawSlide) -> RawSlide:
             report = CURRENT.get()
             if report is None:
                 raise
-            report.source_error(error, q.provenance, 'QUIZ_QUESTION_INVALID')
+            provenance = replace(q.provenance, origins=q._answer_origins) if q._answer_origins else q.provenance
+            report.source_error(error, provenance,
+                                'QUIZ_ANSWER_INVALID' if q._answer_problem else 'QUIZ_QUESTION_INVALID')
             report.skipped.append('Invalid quiz question excluded from runtime conversion.')
 
     slide = slide.model_copy(
@@ -293,6 +296,9 @@ def _normalize_question(
     question: RawQuizQuestion,
     slide_id: str,
 ) -> RawQuizQuestion:
+
+    if question._answer_problem:
+        raise ValueError(question._answer_problem)
 
     if not question.prompt or not question.prompt.strip():
         raise ValueError(
@@ -343,7 +349,7 @@ def _normalize_question(
 
     if correct_id not in seen_ids:
         raise ValueError(
-            f"Slide {slide_id} correct_option_id not found in options"
+            f"Slide {slide_id} Answer: {correct_id} does not match an authored option letter"
         )
 
     explanation = (

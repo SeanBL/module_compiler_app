@@ -57,6 +57,11 @@ class DiagnosticReport:
             self.primary = error
         message = str(error)
         corrections = (
+            ('missing an Answer:', 'Restore Answer: followed by the correct authored option letter, or True/False for an option-free True/False question.'),
+            ('empty Answer:', 'Supply the correct authored option letter after Answer:, or True/False where applicable.'),
+            ('invalid Answer:', 'Use Answer: followed by the correct option letter or True/False; keep explanation text on a separate line.'),
+            ('conflicting Answer:', 'Keep one unambiguous correct-answer declaration; resolve the conflicting values.'),
+            ('does not match an authored option letter', 'Set Answer: to an option letter present in this question.'),
             ('Module title:', 'Add the required Module title: field to the document.'),
             ('Module id:', 'Add the required Module id: field to the document.'),
             ('no buttons', 'Add the required [button] labels for the content sections.'),

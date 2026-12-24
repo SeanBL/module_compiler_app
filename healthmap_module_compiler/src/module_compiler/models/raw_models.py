@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from typing import List, Optional, Literal
-from .provenance import SourceModel
+from .provenance import SourceModel, SourceLocation
+from pydantic import PrivateAttr
 
 from .blocks import Block
 
@@ -23,6 +24,8 @@ class RawQuizOption(SourceModel):
 
 
 class RawQuizQuestion(SourceModel):
+    _answer_problem: str | None = PrivateAttr(default=None)
+    _answer_origins: tuple[SourceLocation, ...] = PrivateAttr(default=())
     prompt: str
     options: List[RawQuizOption]
     correct_option_id: str

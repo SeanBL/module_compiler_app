@@ -487,7 +487,7 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
 
         tbl = block
 
-        if len(tbl.rows) < 2:
+        if len(tbl.rows) < 2 and not quiz_inline_mode:
             continue
 
         row_idx = 0
@@ -625,11 +625,14 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
             # -----------------------------
             if quiz_inline_mode:
 
-                if not first_cell:
+                answer_text = row.cells[1].text if len(row.cells) > 1 else ''
+                # Preserve the existing English quiz label row and intentional
+                # blank/notes-only rows; neither is an authored question.
+                if (first_cell.lower() == 'english question' and
+                        normalize(answer_text).lower() == 'english answer'):
                     row_idx += 1
                     continue
-
-                if len(row.cells) < 2:
+                if not first_cell and not normalize(answer_text):
                     row_idx += 1
                     continue
 
@@ -643,7 +646,7 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
                 options: List[RawQuizOption] = []
 
                 for line in q_lines:
-                    if len(line) > 2 and line[1] == "." and line[0].isalpha():
+                    if len(line) >= 2 and line[1] == "." and line[0].isalpha():
                         capture.current = replace(capture.current, origins=tuple(
                             replace(capture.index.paragraphs[p._p], source_slide_id=current_slide.provenance.source_slide_id)
                             for p in row.cells[0].paragraphs
@@ -661,49 +664,74 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
 
                 a_lines = [
                     l.strip()
-                    for l in row.cells[1].text.splitlines()
+                    for l in answer_text.splitlines()
                     if l.strip()
                 ]
 
                 correct_option_id = None
                 explanation_lines = []
+                declarations = []
+                malformed_declaration = False
 
                 for line in a_lines:
                     if line.lower().startswith("answer"):
                         parts = line.split(":")
                         if len(parts) == 2:
                             correct_option_id = parts[1].strip()
+                            declarations.append(correct_option_id)
+                        elif line.lower().startswith(('answer:', 'answer :')):
+                            malformed_declaration = True
                     else:
                         explanation_lines.append(line)
 
-                if correct_option_id:
+                quiz_context = f"Quiz '{current_slide.header}', question {len(quiz_questions)+1}"
+                answer_problem = None
+                if malformed_declaration:
+                    answer_problem = quiz_context + ' has an invalid Answer: declaration.'
+                elif not declarations:
+                    answer_problem = quiz_context + ' is missing an Answer: declaration.'
+                elif any(not value for value in declarations):
+                    answer_problem = quiz_context + ' has an empty Answer: declaration.'
+                elif len({value.upper() for value in declarations}) > 1:
+                    answer_problem = quiz_context + ' has conflicting Answer: declarations.'
 
-                    # ----------------------------------------
-                    # TRUE / FALSE AUTO-CONVERSION PATCH
-                    # ----------------------------------------
-                    if not options and correct_option_id.lower() in ("true", "false"):
 
-                        capture.current = Provenance(generated=True)
-                        options = [
-                            RawQuizOption(id="A", text="True"),
-                            RawQuizOption(id="B", text="False"),
-                        ]
+                # ----------------------------------------
+                # TRUE / FALSE AUTO-CONVERSION PATCH
+                # ----------------------------------------
+                if not answer_problem and not options and (correct_option_id or "").lower() in ("true", "false"):
 
-                        correct_option_id = (
-                            "A" if correct_option_id.lower() == "true" else "B"
-                        )
+                    capture.current = Provenance(generated=True)
+                    options = [
+                        RawQuizOption(id="A", text="True"),
+                        RawQuizOption(id="B", text="False"),
+                    ]
 
-                    capture.row(row, ("question", "answer", "notes") if quiz_inline_mode else col_labels, current_slide)
-                    quiz_questions.append(
-                        RawQuizQuestion(
-                            prompt=prompt,
-                            options=options,
-                            correct_option_id=correct_option_id,
-                            explanation=" ".join(explanation_lines).strip()
-                            if explanation_lines
-                            else None,
-                        )
+                    correct_option_id = (
+                        "A" if correct_option_id.lower() == "true" else "B"
                     )
+
+                capture.row(row, ("question", "answer", "notes") if quiz_inline_mode else col_labels, current_slide)
+                quiz_questions.append(
+                    RawQuizQuestion(
+                        prompt=prompt,
+                        options=options,
+                        correct_option_id=correct_option_id or "",
+                        explanation=" ".join(explanation_lines).strip()
+                        if explanation_lines
+                        else None,
+                    )
+                )
+
+                question = quiz_questions[-1]
+                question._answer_problem = answer_problem
+                if answer_problem:
+                    # Missing content has no character range. Use the original
+                    # answer cell if it contains text, otherwise question cell.
+                    target = row.cells[1] if len(row.cells) > 1 and normalize(answer_text) else row.cells[0]
+                    question._answer_origins = (replace(capture.index.cells[target._tc],
+                        field='answer' if target._tc is not row.cells[0]._tc else 'question',
+                        source_slide_id=current_slide.provenance.source_slide_id),)
 
                 row_idx += 1
                 continue
