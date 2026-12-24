@@ -30,6 +30,12 @@
         <p>{{ diagnostic_report.errors }} blocking errors; {{ diagnostic_report.warnings }} warnings.</p>
         {% if diagnostic_report.errors %}<p>Compilation is blocked.</p>{% endif %}
         {% if not diagnostic_report.validation_complete %}<p>Validation is incomplete.</p>{% endif %}
+        {% if diagnostic_report.annotation and diagnostic_report.annotation.status in ['unavailable', 'no_verified_locations'] %}
+        <p>An annotated diagnostic document could not be generated: no safe annotation was available or annotation generation failed. Use the text report below.</p>
+        {% endif %}
+        {% if diagnostic_report.annotation and diagnostic_report.annotation.unlocated %}
+        <p>{{ diagnostic_report.annotation.unlocated }} diagnostic(s) have no verified Word annotation location; see the text report.</p>
+        {% endif %}
         {% for reason in diagnostic_report.not_evaluated %}<p>{{ reason }}</p>{% endfor %}
         {% for diagnostic in diagnostic_report.diagnostics %}
         <article>
@@ -54,15 +60,15 @@
       {% if build_failed and build_id and annotated_available %}
       <section class="results">
         <h2>Fix Required</h2>
-        <p>Please review the annotated document to locate the issue.</p>
+        <p>Open the diagnostic copy in Word. Use the Review tab to navigate compiler comments. The original source is unchanged.</p>
 
         <div class="button-row">
           <a class="secondary-btn" href="{{ url_for('preview_annotated', build_id=build_id) }}" target="_blank">
-            Preview Annotated Doc
+            Preview Diagnostic Copy
           </a>
 
           <a class="secondary-btn" href="{{ url_for('download_annotated', build_id=build_id) }}">
-            Download Annotated Doc
+            Download Annotated Diagnostic Word Document
           </a>
         </div>
       </section>
@@ -118,13 +124,16 @@
               Download ZIP
             </a>
 
+            {% if annotated_available %}
+            <p>Open the diagnostic copy in Word and use the Review tab to navigate compiler comments.</p>
             <a class="secondary-btn" href="{{ url_for('preview_annotated', build_id=build_id) }}" target="_blank">
-              Preview Annotated Doc
+              Preview Diagnostic Copy
             </a>
 
             <a class="secondary-btn" href="{{ url_for('download_annotated', build_id=build_id) }}">
-              Download Annotated Doc
+              Download Annotated Diagnostic Word Document
             </a>
+            {% endif %}
           </div>
 
           <p class="note">

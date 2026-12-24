@@ -153,7 +153,8 @@ def build_module():
             data = report.data()
         flash("Build failed. Review the diagnostic report below.", "error")
         return render_template("index.html", build_failed=True, build_id=build_id,
-                               annotated_available=any(build_dir.glob("*_ANNOTATED.docx")),
+                               annotated_available=any(build_dir.glob("*_ANNOTATED.docx")) and
+                               data.get("annotation", {}).get("status", "available") == "available",
                                diagnostic_report=data)
 
 @app.route("/download/<build_id>", methods=["GET"])
@@ -205,8 +206,14 @@ def preview_assets(build_id: str, filename: str):
 
 @app.route("/download-annotated/<build_id>")
 def download_annotated(build_id):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', build_id):
+        abort(404)
     build_dir = BUILD_DIR / build_id
     doc_path = next(build_dir.glob("*_ANNOTATED.docx"), None)
+
+    data = load_report(build_dir)
+    if data and data.get('annotation', {}).get('status', 'available') != 'available':
+        doc_path = None
 
     if not doc_path:
         flash("Annotated document not found.", "error")
@@ -216,8 +223,14 @@ def download_annotated(build_id):
 
 @app.route("/preview-annotated/<build_id>")
 def preview_annotated(build_id):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', build_id):
+        abort(404)
     build_dir = BUILD_DIR / build_id
     doc_path = next(build_dir.glob("*_ANNOTATED.docx"), None)
+
+    data = load_report(build_dir)
+    if data and data.get('annotation', {}).get('status', 'available') != 'available':
+        doc_path = None
 
     if not doc_path:
         flash("Annotated document not found.", "error")

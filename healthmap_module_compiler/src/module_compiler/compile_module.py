@@ -91,17 +91,37 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
         print(f"Build {build_dir.name}: {final_dir}")
         report.source_map["complete"] = True
         report.completed.append("publication")
+        annotate_build(owned_docx, build_dir, report, failed=False)
         report.persist()
         return final_dir
     except Exception as error:
         record_failure(build_dir, "compilation")
         try:
             report.failure(error)
+            source = locals().get("owned_docx", input_path)
+            annotate_build(source, build_dir, report, failed=True)
+            error.diagnostic_report = report.data()
+            report.persist()
         except Exception:
             record_failure(build_dir, "diagnostic failure handling")
         raise
     finally:
         CURRENT.reset(token)
+
+
+def annotate_build(source, build_dir, report, *, failed):
+    """Secondary artifact generation must never change compilation success/failure."""
+    from dataclasses import asdict
+    from .utils.annotate_doc import AnnotationResult
+    target = build_dir / f"{source.stem}_ANNOTATED.docx"
+    try:
+        result = generate_annotated_doc(source, target, diagnostics=report.items,
+                                        require_annotations=failed)
+        report.annotation = asdict(result) if isinstance(result, AnnotationResult) else {
+            'status': 'available' if target.is_file() else 'unavailable'}
+    except Exception:
+        record_failure(build_dir, 'annotation generation')
+        report.annotation = {'status': 'unavailable'}
 
 
 def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
@@ -115,44 +135,14 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     print(f"Building: {input_path.name}")
     print()
     
-    if build_dir:
-        annotated_doc_path = build_dir / f"{input_path.stem}_ANNOTATED.docx"
-    else:
-        annotated_doc_path = output_path.parent / f"{input_path.stem}_ANNOTATED.docx"
-
     report = CURRENT.get()
     report.stage = "extraction"
-    error_slide_id = None
-
     try:
         stage1_output = extract_raw_slides(input_path, auto_word_formatting=auto_word_formatting)
-    except Exception as e:
-        error_slide_id = extract_slide_id_from_error(str(e))
-
-        annotation_note = ""
-        try:
-            generate_annotated_doc(input_path, annotated_doc_path, error_slide_id=error_slide_id)
-            annotation_note = "\n\n👉 See annotated document below."
-        except Exception:
-            record_failure(build_dir, "annotation after extraction failure")
-
-        raise RuntimeError(f"{e}{annotation_note}") from e
-
-    # ✅ ALWAYS generate annotated doc on success (no highlight)
+    except Exception as error:
+        raise RuntimeError(str(error)) from error
     report.completed.append("extraction")
     report.snapshot(stage1_output.get("source_index"))
-    report.stage = "annotation"
-    try:
-        generate_annotated_doc(
-            input_path,
-            annotated_doc_path,
-            error_slide_id=None
-        )
-    except Exception:
-        record_failure(build_dir, 'annotation')
-        if not any(d.severity == 'error' for d in report.items):
-            raise
-
 
     raw_slides = stage1_output["slides"]
 
@@ -172,13 +162,7 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
 
     report.stage = "normalization"
     # Step 2: Normalize (Stage 2)
-    try:
-        normalized_slides = normalize_slides(raw_slides)
-    except Exception as e:
-        raise RuntimeError(
-            f"{str(e)}\n\n"
-            f"👉 See annotated document:\n{annotated_doc_path}"
-        )
+    normalized_slides = normalize_slides(raw_slides)
 
     no_final_quiz = stage1_output.get("no_final_quiz", False)
     if no_final_quiz and any(

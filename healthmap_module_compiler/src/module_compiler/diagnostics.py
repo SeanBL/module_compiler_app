@@ -41,6 +41,7 @@ class DiagnosticReport:
         self.context = Provenance()
         self.primary = None
         self.inventory = None
+        self.annotation = {"status": "not_generated"}
 
     def add(self, code, explanation, *, severity='error', category='source document',
             correction=None, provenance=None, original=None):
@@ -115,7 +116,7 @@ class DiagnosticReport:
         self.persist()
 
     def data(self):
-        return {'build_id': self.build_dir.name, 'diagnostics': [asdict(d) for d in self.items],
+        return {'build_id': self.build_dir.name, 'annotation': self.annotation, 'diagnostics': [asdict(d) for d in self.items],
                 'errors': sum(d.severity == 'error' for d in self.items),
                 'warnings': sum(d.severity == 'warning' for d in self.items),
                 'validation_complete': not self.skipped,
@@ -140,6 +141,11 @@ def load_report(build_dir):
 def report_text(data):
     lines = [f"Build {data['build_id']}: {data['errors']} errors, {data['warnings']} warnings",
              'Validation complete: ' + str(data['validation_complete'])]
+    annotation = data.get('annotation', {})
+    if annotation.get('status') in ('unavailable', 'no_verified_locations'):
+        lines.append('An annotated Word document could not be generated safely; use this text report.')
+    if annotation.get('unlocated'):
+        lines.append(str(annotation['unlocated']) + ' diagnostic(s) have no verified Word annotation location.')
     for item in data['diagnostics']:
         p = item['provenance']
         lines.extend(['', f"{item['severity'].upper()} {item['code']} ({item['stage']})",
@@ -163,6 +169,7 @@ def external_failure(build_dir, stage, error):
         from .models.provenance import SourceLocation
         data = load_report(build_dir)
         if data:
+            report.annotation = data.get('annotation', {'status': 'not_generated'})
             report.completed = data['completed_stages']
             report.skipped = data['not_evaluated']
             for item in data['diagnostics']:

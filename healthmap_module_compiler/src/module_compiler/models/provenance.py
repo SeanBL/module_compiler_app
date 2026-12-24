@@ -32,6 +32,8 @@ class SourceLocation:
     runs: tuple[tuple[int, int, int], ...] = ()
     field: str | None = None
     source_slide_id: str | None = None
+    # Optional verified range in original paragraph text, never normalized text.
+    text_range: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
