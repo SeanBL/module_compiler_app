@@ -24,7 +24,7 @@
         {% endif %}
       {% endwith %}
 
-      {% if build_failed and build_id %}
+      {% if build_failed and build_id and annotated_available %}
       <section class="results">
         <h2>Fix Required</h2>
         <p>Please review the annotated document to locate the issue.</p>

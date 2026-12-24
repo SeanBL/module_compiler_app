@@ -10,10 +10,12 @@ from flask import (
     flash,
     send_file,
     send_from_directory,
+    abort,
 )
 from werkzeug.utils import secure_filename
 
 from compiler_bridge import run_compiler_pipeline
+from module_compiler.build_workspace import create_build, record_failure
 import zipfile
 import tempfile
 import shutil
@@ -46,7 +48,6 @@ else:
     RUNTIME_BASE = BASE_DIR
 
 RUNTIME_BASE.mkdir(parents=True, exist_ok=True)
-(Path(tempfile.gettempdir()) / "data" / "assets").mkdir(parents=True, exist_ok=True)
 
 COMPILER_ROOT = BASE_DIR / "healthmap_module_compiler"
 
@@ -77,40 +78,11 @@ app.secret_key = "replace-this-with-a-real-secret-key"
 
 
 def inject_assets(temp_path: Path):
-    """
-    Copies extracted assets into compiler's expected data/assets folder.
-    Returns backup path so we can restore later.
-    """
-    if getattr(sys, 'frozen', False):
-        assets_target = Path(tempfile.gettempdir()) / "data" / "assets"
-    else:
-        assets_target = COMPILER_ROOT / "data" / "assets"
-
-    assets_target.mkdir(parents=True, exist_ok=True)
-
-    backup_dir = None
-
-    # Backup existing assets
-    if assets_target.exists():
-        backup_dir = assets_target.parent / "assets_backup"
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir)
-        shutil.move(assets_target, backup_dir)
-
-    # Find uploaded assets folder
-    extracted_assets = [p for p in temp_path.rglob("*") if p.is_dir() and p.name.lower() == "assets"]
-    if not extracted_assets:
+    """Locate uploaded assets without replacing any shared compiler directory."""
+    assets = [p for p in temp_path.rglob("*") if p.is_dir() and p.name.lower() == "assets"]
+    if not assets:
         raise RuntimeError("No assets folder found in ZIP.")
-
-    print("COPYING ASSETS FROM:", extracted_assets[0])
-    print("TO:", assets_target)
-
-    if not extracted_assets:
-        raise RuntimeError("No assets folder found in ZIP.")
-
-    shutil.copytree(extracted_assets[0], assets_target)
-
-    return assets_target, backup_dir
+    return assets[0], None
 
 def allowed_file(filename: str) -> bool:
     return Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
@@ -133,131 +105,41 @@ def build_module():
         flash("Only .zip files are allowed.", "error")
         return redirect(url_for("index"))
 
+    build_dir = create_build(BUILD_DIR)
+    build_id = build_dir.name
     try:
-        # Step 1: Create temp directory
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp_path = Path(temp_dir)
-
-            zip_path = temp_path / "upload.zip"
-            uploaded_file.save(zip_path)
-
-            # Step 2: Extract ZIP
-            with zipfile.ZipFile(zip_path, 'r') as zip_ref:
-                zip_ref.extractall(temp_path)
-
-            print("\n=== DEBUG: DOCX FILE ===")
-            docx_files = list(temp_path.rglob("*.docx"))
-            for f in docx_files:
-                print("DOCX:", f)
-
-            print("\n=== DEBUG: ASSETS FOLDER DETECTION ===")
-            asset_dirs = [p for p in temp_path.rglob("*") if p.is_dir() and p.name.lower() == "assets"]
-
-            if not asset_dirs:
-                print("❌ NO assets folder found")
-            else:
-                for d in asset_dirs:
-                    print("FOUND assets folder:", d)
-
-            print("\n=== DEBUG: SAMPLE IMAGES IN ASSETS ===")
-            if asset_dirs:
-                sample_images = list(asset_dirs[0].rglob("*"))
-                for img in sample_images[:10]:  # only first 10
-                    print("IMG:", img)
-
-            print("=== END DEBUG ===\n")
-
-            # Step 3: Find .docx
-            docx_files = list(temp_path.rglob("*.docx"))
-
-            if len(docx_files) == 0:
-                flash("No .docx file found in ZIP.", "error")
-                return redirect(url_for("index"))
-
-            if len(docx_files) > 1:
-                flash("Multiple .docx files found. Please include only one.", "error")
-                return redirect(url_for("index"))
-
-            docx_path = docx_files[0]
-
-            # -----------------------------
-            # Copy /resources → compiler raw resources
-            # -----------------------------
-            resource_dirs = list(temp_path.rglob("resources"))
-
-            if resource_dirs:
-                root_resources = resource_dirs[0]
-                module_name = docx_path.stem
-
-                raw_resources_target = (
-                    COMPILER_ROOT
-                    / "data"
-                    / "raw"
-                    / "resources"
-                    / module_name
-                )
-
-                print("\n=== VERIFY RAW RESOURCE COPY ===")
-                print("FOUND RESOURCES AT:", root_resources)
-                print("TARGET:", raw_resources_target)
-
-                if raw_resources_target.exists():
-                    shutil.rmtree(raw_resources_target)
-
-                raw_resources_target.mkdir(parents=True, exist_ok=True)
-
-                shutil.copytree(root_resources, raw_resources_target, dirs_exist_ok=True)
-
-                print("FILES COPIED:", list(raw_resources_target.iterdir()))
-                print("================================\n")
-
-            else:
-                print("⚠️ No /resources folder found anywhere in ZIP")
-
-            # Step 4: Inject assets into compiler environment
-            assets_target = None
-            backup_dir = None
-
-            try:
-                assets_target, backup_dir = inject_assets(temp_path)
-
-                # Run compiler
-                result = run_compiler_pipeline(
-                    docx_path, BUILD_DIR,
-                    auto_word_formatting=request.form.get("auto_word_formatting") == "on",
-                )
-
-            finally:
-                # Restore original assets
-                if assets_target and assets_target.exists():
-                    shutil.rmtree(assets_target)
-
-                if backup_dir and backup_dir.exists():
-                    shutil.move(backup_dir, assets_target)
-
-            flash("Module built successfully.", "success")
-
-            return render_template(
-                "index.html",
-                build_success=True,
-                build_id=result["build_id"],
-                annotated_available=True
-            )
-
-    except Exception as exc:
-        # try to locate latest build folder
-        latest_build = max(BUILD_DIR.iterdir(), key=lambda p: p.stat().st_mtime, default=None)
-
-        build_id = latest_build.name if latest_build else None
-
-        flash(f"Build failed: {exc}", "error")
-
-        return render_template(
-            "index.html",
-            build_failed=True,
-            build_id=build_id,
-            annotated_available=True
+        # Retain uploaded inputs in this attempt's workspace for failure review.
+        temp_path = build_dir / "upload"
+        temp_path.mkdir()
+        zip_path = temp_path / "upload.zip"
+        uploaded_file.save(zip_path)
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            archive.extractall(temp_path)
+        docx_files = list(temp_path.rglob("*.docx"))
+        if len(docx_files) != 1:
+            raise RuntimeError("No .docx file found in ZIP." if not docx_files else
+                               "Multiple .docx files found. Please include only one.")
+        docx_path = docx_files[0]
+        assets_dir, _ = inject_assets(temp_path)
+        resource_dirs = [p for p in temp_path.rglob("resources") if p.is_dir()]
+        resources_dir = resource_dirs[0] if resource_dirs else temp_path / "resources"
+        # Support both resources/<module-name>/ and direct resources/ uploads.
+        if (resources_dir / docx_path.stem).is_dir():
+            resources_dir = resources_dir / docx_path.stem
+        result = run_compiler_pipeline(
+            docx_path, BUILD_DIR, build_dir=build_dir, build_id=build_id,
+            assets_dir=assets_dir, resources_dir=resources_dir,
+            auto_word_formatting=request.form.get("auto_word_formatting") == "on",
         )
+        flash("Module built successfully.", "success")
+        return render_template("index.html", build_success=True,
+                               build_id=result["build_id"],
+                               annotated_available=bool(result.get("annotated_doc")))
+    except Exception as exc:
+        record_failure(build_dir, "upload / Flask build")
+        flash(f"Build failed: {exc}", "error")
+        return render_template("index.html", build_failed=True, build_id=build_id,
+                               annotated_available=any(build_dir.glob("*_ANNOTATED.docx")))
 
 @app.route("/download/<build_id>", methods=["GET"])
 def download_build(build_id: str):
@@ -293,12 +175,16 @@ def download_build(build_id: str):
 
 @app.route("/preview/<build_id>/")
 def preview_module(build_id: str):
+    if not (BUILD_DIR / build_id / "module_output.zip").is_file():
+        abort(404)
     output_dir = BUILD_DIR / build_id / "module_output"
     return send_from_directory(output_dir, "index.html")
 
 
 @app.route("/preview/<build_id>/<path:filename>", methods=["GET"])
 def preview_assets(build_id: str, filename: str):
+    if not (BUILD_DIR / build_id / "module_output.zip").is_file():
+        abort(404)
     output_dir = BUILD_DIR / build_id / "module_output"
     return send_from_directory(output_dir, filename)
 

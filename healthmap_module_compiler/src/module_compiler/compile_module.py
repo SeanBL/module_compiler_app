@@ -5,7 +5,9 @@ from pathlib import Path
 from .version import COMPILER_VERSION
 import argparse
 import shutil
-import re
+import tempfile
+import os
+from .build_workspace import create_build, record_failure
 
 from .stage1.structural_extractor import extract_raw_slides
 from .stage2.normalize import normalize_slides
@@ -27,7 +29,69 @@ def extract_slide_id_from_error(msg: str) -> str | None:
     match = re.search(r"(slide_\d{3})", msg)
     return match.group(1) if match else None
 
-def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None, *, auto_word_formatting: bool = False) -> None:
+def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None, *,
+                   auto_word_formatting: bool = False, build_id: str | None = None,
+                   assets_dir: Path | None = None, resources_dir: Path | None = None) -> Path:
+    """Compile into an owned workspace and return its audited runtime directory.
+
+    The requested CLI JSON is replaced atomically only after packaging succeeds.
+    Callers may reserve build_dir beforehand, but an attempt can claim it only once.
+    """
+    input_path, output_path = Path(input_path), Path(output_path)
+    if build_dir is None:
+        build_dir = create_build(output_path.parent / "builds", build_id)
+    else:
+        build_dir = Path(build_dir)
+        if build_id is not None and build_dir.name != build_id:
+            raise ValueError("Build identifier does not match build directory")
+        build_dir.mkdir(parents=True, exist_ok=True)
+    work = build_dir / "work"
+    work.mkdir()  # Exclusive claim; a repeated attempt must not touch old output.
+    try:
+        inputs = work / "input"
+        inputs.mkdir()
+        owned_docx = inputs / input_path.name
+        shutil.copy2(input_path, owned_docx)
+        asset_source = Path(assets_dir) if assets_dir is not None else PROJECT_ROOT / "data" / "assets"
+        resource_source = Path(resources_dir) if resources_dir is not None else input_path.parent / "resources" / input_path.stem
+        for source, target in ((asset_source, inputs / "assets"),
+                               (resource_source, inputs / "resources")):
+            if source.exists():
+                shutil.copytree(source, target)
+            else:
+                target.mkdir()
+        staged_package = work / "package"
+        staged_package.mkdir()
+        staged_json = work / "module.json"
+        _compile_module(owned_docx, staged_json, build_dir,
+                        auto_word_formatting=auto_word_formatting,
+                        assets_dir=inputs / "assets", resources_dir=inputs / "resources",
+                        export_dir=staged_package)
+        # Keep the legacy development JSON contract without early overwrites.
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        # This temporary file is unique to this attempt and on the target filesystem.
+        with tempfile.NamedTemporaryFile(dir=output_path.parent, delete=False) as tmp:
+            temp_json = Path(tmp.name)
+        try:
+            shutil.copyfile(staged_json, temp_json)
+            final_dir = build_dir / "module_output"
+            staged_package.rename(final_dir)
+            os.replace(temp_json, output_path)
+        finally:
+            try:
+                temp_json.unlink(missing_ok=True)
+            except Exception:
+                record_failure(build_dir, "temporary JSON cleanup")
+        print(f"Build {build_dir.name}: {final_dir}")
+        return final_dir
+    except Exception:
+        record_failure(build_dir, "compilation")
+        raise
+
+
+def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
+                    auto_word_formatting: bool, assets_dir: Path,
+                    resources_dir: Path, export_dir: Path) -> None:
     
     print()
     print("=" * 60)
@@ -48,15 +112,14 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
     except Exception as e:
         error_slide_id = extract_slide_id_from_error(str(e))
 
-        generate_annotated_doc(
-            input_path,
-            annotated_doc_path,
-            error_slide_id=error_slide_id
-        )
+        annotation_note = ""
+        try:
+            generate_annotated_doc(input_path, annotated_doc_path, error_slide_id=error_slide_id)
+            annotation_note = "\n\n👉 See annotated document below."
+        except Exception:
+            record_failure(build_dir, "annotation after extraction failure")
 
-        raise RuntimeError(
-            f"{str(e)}\n\n👉 See annotated document below."
-        )
+        raise RuntimeError(f"{e}{annotation_note}") from e
 
     # ✅ ALWAYS generate annotated doc on success (no highlight)
     generate_annotated_doc(
@@ -152,7 +215,8 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
     )
 
     # Step 5: Package runtime
-    package_runtime(module, input_path, stage1_output)
+    package_runtime(module, input_path, stage1_output, assets_dir=assets_dir,
+                    resources_dir=resources_dir, export_dir=export_dir)
 
     print(f"✅ Compiled module: {input_path.name}")
     print(f"📄 Slides: {len(module.slides)}")
@@ -234,32 +298,20 @@ def stage3_audit(module, export_assets_dir: Path):
 # 🔹 Runtime Packaging
 # --------------------------------------------------
 
-def package_runtime(module, input_path: Path, stage1_output) -> None:
+def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path,
+                    resources_dir: Path, export_dir: Path) -> Path:
     BASE_DIR = Path(__file__).resolve().parent
-    PROJECT_ROOT = BASE_DIR.parents[1]
 
     templates_dir = BASE_DIR / "stage3" / "templates"
-    assets_source_dir = PROJECT_ROOT / "data" / "assets"
-    package_name = build_package_name(
-        stage1_output["module_title"],
-        stage1_output["module_id"]
-    )
-
-    export_dir = PROJECT_ROOT / "data" / "exports" / package_name
+    assets_source_dir = assets_dir
     export_assets_dir = export_dir / "assets"
-
-    # Clean export folder
-    if export_dir.exists():
-        shutil.rmtree(export_dir)
-
-    export_dir.mkdir(parents=True, exist_ok=True)
-    export_assets_dir.mkdir(parents=True, exist_ok=True)
+    export_assets_dir.mkdir()
 
     # --------------------------------------------------
     # 🔹 Resource Processing (PDFs)
     # --------------------------------------------------
 
-    resources_source_dir = input_path.parent / "resources" / input_path.stem
+    resources_source_dir = resources_dir
     export_resources_dir = export_assets_dir / "resources"
 
     export_resources_dir.mkdir(parents=True, exist_ok=True)
@@ -481,7 +533,7 @@ def package_runtime(module, input_path: Path, stage1_output) -> None:
 
     resources = []
 
-    resources_source_dir = input_path.parent / "resources" / input_path.stem
+    resources_source_dir = resources_dir
 
     if resources_source_dir.exists():
         for file in resources_source_dir.iterdir():
@@ -515,6 +567,7 @@ def package_runtime(module, input_path: Path, stage1_output) -> None:
     stage3_audit(module, export_assets_dir)
 
     print(f"📦 Runtime package created at: {export_dir}")
+    return export_dir
 
 
 # --------------------------------------------------

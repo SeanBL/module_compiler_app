@@ -623,6 +623,7 @@ class WordFormattingTests(unittest.TestCase):
             if checked:
                 data["auto_word_formatting"] = "on"
             with (contextlib.redirect_stdout(io.StringIO()),
+                  patch.object(webapp, "BUILD_DIR", Path(self.temp.name) / "builds"),
                   patch.object(webapp, "inject_assets", return_value=(None, None)),
                   patch.object(webapp, "run_compiler_pipeline", return_value={"build_id": "test"}) as pipeline):
                 response = client.post("/build", data=data)
