@@ -28,6 +28,16 @@
       {% if build_success or build_failed or diagnostic_report %}
       <section class="results build-results" aria-labelledby="build-status">
         <h2 id="build-status">{% if build_success %}Module built successfully{% if view.warnings %} with warnings{% endif %}.{% elif view.errors %}Compilation is blocked{% else %}Build could not complete{% endif %}</h2>
+        {% if diagnostic_report and diagnostic_report.asset_summary %}
+        {% set assets = diagnostic_report.asset_summary %}
+        <section class="asset-summary" aria-label="Asset resolution">
+          <strong>Resolved assets: {{ assets.uploaded + assets.shared }} / {{ assets.required }}</strong>
+          <span>Uploaded package: {{ assets.uploaded }}</span>
+          <span>Shared library: {{ assets.shared }}</span>
+          {% if assets.unresolved %}<span>Unresolved: {{ assets.unresolved }}</span>{% endif %}
+          {% if assets.ambiguous %}<span>Ambiguous: {{ assets.ambiguous }}</span>{% endif %}
+        </section>
+        {% endif %}
         {% if view.module %}<p class="module-context">{{ view.module.module_title or 'Module' }}{% if view.module.module_id %} &middot; Module {{ view.module.module_id }}{% endif %}</p>{% endif %}
         {% if view["items"] %}
         <p class="diagnostic-counts">{{ view.errors }} blocking error{{ '' if view.errors == 1 else 's' }} &middot; {{ view.warnings }} warning{{ '' if view.warnings == 1 else 's' }}</p>
@@ -80,14 +90,14 @@
       {% endif %}
 
       <details class="library-settings" {% if library_error %}open{% endif %}>
-        <summary>Shared Asset Library settings</summary>
-        <p class="note">Shared asset retrieval is not yet active. It will be implemented in MC2.2. Builds continue to use the uploaded ZIP.</p>
+        <summary>Shared Asset Library settings <span class="library-status">{{ 'Enabled' if library_settings.enabled else 'Disabled' }}</span></summary>
+        <p class="note">Assets are resolved from the uploaded package and, when enabled, the shared library. Uploaded files take priority for equivalent matches.</p>
         {% if library_error %}<p class="message error" role="status">{{ library_error }}</p>{% endif %}
         <form action="{{ url_for('save_library_settings') }}" method="post">
           <label><input type="checkbox" name="library_enabled" {% if library_settings.enabled %}checked{% endif %}> Enable shared asset library</label>
           <label class="label" for="library_directory">Local directory path (enter or paste the full path)</label>
           <input type="text" id="library_directory" name="library_directory" value="{{ library_settings.directory }}" aria-describedby="library-path-help">
-          <p class="note" id="library-path-help">Copy the folder path from File Explorer and paste it here without surrounding quotes. Spaces and Unicode characters are supported. This browser interface does not provide a native folder picker.</p>
+          <p class="note" id="library-path-help">Paste the full folder path without surrounding quotes.</p>
           <button type="submit" class="secondary-btn">Save library settings</button>
         </form>
       </details>
@@ -104,7 +114,7 @@
           Your ZIP must contain:
           <ul>
             <li>One .docx file</li>
-            <li>An <strong>assets/</strong> folder (images)</li>
+            <li>Required media in an <strong>assets/</strong> folder or the enabled shared library</li>
             <li>An optional <strong>resources/</strong> folder (PDFs)</li>
           </ul>
         </div>

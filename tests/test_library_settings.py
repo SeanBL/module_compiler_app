@@ -1,4 +1,4 @@
-﻿"""MC2.1 settings tests use only isolated temporary paths."""
+"""MC2.1 settings tests use only isolated temporary paths."""
 import importlib
 import os
 from pathlib import Path
@@ -84,7 +84,7 @@ class LibrarySettingsTests(unittest.TestCase):
             client = module.app.test_client()
             response = client.post('/settings/shared-assets', data={'library_enabled': 'on', 'library_directory': str(self.assets)}, follow_redirects=True)
             self.assertEqual(response.status_code, 200)
-            self.assertIn(b'not yet active', response.data)
+            self.assertIn(b'Uploaded files take priority', response.data)
             # A freshly loaded application module reads the saved settings, without in-memory state.
             importlib.reload(module)
             with patch.dict(module.app.config, LIBRARY_SETTINGS_PATH=self.path):

@@ -33,7 +33,8 @@ def extract_slide_id_from_error(msg: str) -> str | None:
 
 def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None, *,
                    auto_word_formatting: bool = False, build_id: str | None = None,
-                   assets_dir: Path | None = None, resources_dir: Path | None = None) -> Path:
+                   assets_dir: Path | None = None, resources_dir: Path | None = None,
+                   shared_assets_dir: Path | None = None, shared_settings_error: str | None = None) -> Path:
     """Compile into an owned workspace and return its audited runtime directory.
 
     The requested CLI JSON is replaced atomically only after packaging succeeds.
@@ -52,6 +53,10 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
     report = DiagnosticReport(build_dir)
     token = CURRENT.set(report)
     try:
+        report.shared_assets_dir = shared_assets_dir
+        if shared_settings_error:
+            report.add('SHARED_SETTINGS_UNREADABLE', shared_settings_error, severity='warning',
+                       category='configuration', correction='Review and save the shared library settings, then rebuild.')
         inputs = work / "input"
         inputs.mkdir()
         owned_docx = inputs / input_path.name
@@ -221,7 +226,7 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     report.completed.append('runtime generation')
     report.snapshot(mapping=module._source_map)
     report.stage = 'asset validation'
-    validate_asset_inputs(module, assets_dir)
+    selections = validate_asset_inputs(module, assets_dir)
     report.completed.append('asset validation')
     report.block()
     report.stage = 'packaging'
@@ -242,8 +247,14 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     )
 
     # Step 5: Package runtime
-    package_runtime(module, input_path, stage1_output, assets_dir=assets_dir,
-                    resources_dir=resources_dir, export_dir=export_dir)
+    try:
+        package_runtime(module, input_path, stage1_output, assets_dir=assets_dir,
+                        resources_dir=resources_dir, export_dir=export_dir, selections=selections)
+    except Exception:
+        report.add('ASSET_PROCESSING_FAILED', 'Asset processing or runtime packaging failed.',
+                   category='file processing', provenance=report.context,
+                   correction='Check the selected media and build failure.log, then rebuild.')
+        raise
 
     report.snapshot(mapping=module._source_map)
     report.completed.append('packaging')
@@ -328,26 +339,6 @@ def stage3_audit(module, export_assets_dir: Path):
 # 🔹 Runtime Packaging
 # --------------------------------------------------
 
-def build_asset_lookup(assets_source_dir):
-    # Build case-insensitive lookup
-    source_files = list(assets_source_dir.iterdir())
-    asset_lookup = {}
-
-    for p in source_files:
-        if p.is_file():
-            key = normalize_filename(p.stem)
-            if key in asset_lookup:
-                report = CURRENT.get()
-                if report:
-                    report.add('ASSET_DUPLICATE_STEM', 'Multiple assets share the same normalized stem.',
-                               severity='warning', category='asset', original=p.stem,
-                               correction='Use distinct asset stems to avoid ambiguous selection.')
-                print(f"⚠️ WARNING: Duplicate asset stem detected: {p.stem}")
-            asset_lookup[key] = p
-
-    return asset_lookup
-
-
 def asset_provenance(reference):
     report = CURRENT.get()
     entries = report.source_map.get('assets', {}).get(reference, []) if report else []
@@ -364,17 +355,15 @@ def asset_provenance(reference):
 
 
 def validate_asset_inputs(module, assets_dir):
-    lookup = build_asset_lookup(assets_dir)
+    from .asset_resolution import resolve_assets
     report = CURRENT.get()
-    for reference in sorted(collect_image_references(module)):
-        if normalize_filename(reference) not in lookup and report:
-            report.add('ASSET_NOT_FOUND', 'Missing assets: ' + reference, category='asset',
-                       provenance=asset_provenance(reference), original=reference,
-                       correction='Include the referenced file in the uploaded assets folder, or correct its reference.')
+    return resolve_assets(collect_image_references(module), assets_dir,
+                          getattr(report, 'shared_assets_dir', None), report.build_dir,
+                          report, normalize_filename, asset_provenance)
 
 
 def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path,
-                    resources_dir: Path, export_dir: Path) -> Path:
+                    resources_dir: Path, export_dir: Path, selections=None) -> Path:
     BASE_DIR = Path(__file__).resolve().parent
 
     templates_dir = BASE_DIR / "stage3" / "templates"
@@ -421,19 +410,23 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
     used_images = collect_image_references(module)
     missing_assets = []
 
-    asset_lookup = build_asset_lookup(assets_source_dir)
+    asset_lookup = selections if selections is not None else validate_asset_inputs(module, assets_source_dir)
+    processed = {}
 
     filename_map = {}
 
     for img_name in used_images:
 
-        key = normalize_filename(img_name)
+        key = img_name
 
         if key not in asset_lookup:
             missing_assets.append(img_name)
             continue
 
         source_path = asset_lookup[key]
+        if source_path in processed:
+            filename_map[img_name] = processed[source_path]
+            continue
         if CURRENT.get():
             CURRENT.get().context = asset_provenance(img_name)
 
@@ -567,6 +560,9 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
 
             filename_map[img_name] = normalized_name
 
+        if img_name in filename_map:
+            processed[source_path] = filename_map[img_name]
+
     if CURRENT.get():
         CURRENT.get().context = Provenance()
         CURRENT.get().block()
@@ -678,6 +674,7 @@ def main():
   )
   parser.add_argument("--in", dest="input_path", required=False)
   parser.add_argument("--out", dest="output_path", required=False)
+  parser.add_argument("--shared-assets-dir", type=Path, help="Optional shared media directory (no saved UI settings used)")
   parser.add_argument("--debug", action="store_true")
   parser.add_argument("--auto-word-formatting", action="store_true",
                       help="Preserve direct Word bold, italic, and centered body text")
@@ -698,7 +695,7 @@ def main():
   else:
       output_path = Path("data") / "exports" / f"{input_path.stem}.json"
 
-  compile_module(input_path, output_path, auto_word_formatting=args.auto_word_formatting)
+  compile_module(input_path, output_path, auto_word_formatting=args.auto_word_formatting, shared_assets_dir=args.shared_assets_dir)
 
 
 if __name__ == "__main__":

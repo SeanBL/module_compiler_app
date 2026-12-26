@@ -33,10 +33,18 @@ def describe(diagnostic):
         if reference is not None:
             problem = 'Image reference "' + reference + '" could not be found.'
             excerpt = reference
-            correction = 'Correct the image reference in Word or include the required image in the uploaded assets folder.'
+            correction = correction or 'Check the image reference, uploaded assets folder, and shared library availability.'
             if reference and not any(c.isalnum() for c in reference):
                 title = 'Unresolved punctuation in image column'
                 correction = 'Review whether this character is accidental text or an intended image reference. Correct the Word cell or include the intended asset.'
+    elif code == 'ASSET_AMBIGUOUS':
+        title = 'Ambiguous asset reference'
+    elif code == 'ASSET_OUTPUT_COLLISION':
+        title = 'Asset output filename collision'
+    elif code == 'ASSET_RETRIEVAL_FAILED':
+        title = 'Asset could not be retrieved'
+    elif code in ('SHARED_LIBRARY_UNAVAILABLE', 'SHARED_SETTINGS_UNREADABLE'):
+        title = 'Shared asset library unavailable'
     elif code == 'QUIZ_ANSWER_INVALID':
         number = question_number(p)
         subject = f'Question {number}' if number else 'This question'

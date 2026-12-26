@@ -16,7 +16,7 @@ python -m PyInstaller --onefile \
 --add-data "healthmap_module_compiler;healthmap_module_compiler" \
 --add-data "healthmap_module_compiler/src/module_compiler;module_compiler" \
 app.py
-# Shared Asset Library settings (MC2.1)
+# Shared Asset Library (MC2.2)
 
 Open **Shared Asset Library settings** in the compiler, paste an absolute local
 folder path without surrounding quotes, enable the library if desired, and save.
@@ -25,8 +25,27 @@ Spaces, Unicode characters, and nested directories are supported. You can change
 the path or disable the library at any time. An enabled path must be an existing,
 readable directory; an unavailable saved directory is reported when the page loads.
 
-Shared asset retrieval is not active until MC2.2. Compilation still uses only the
-uploaded ZIP. This setting does not scan or modify the shared directory.
+When enabled, each build indexes supported media recursively within the library.
+Directory links/junctions and file links are skipped. Only selected media are copied
+into build-owned staging and processed by the existing media pipeline. The shared
+library and original document remain unchanged. Runtime packages are self-contained;
+PDF/resources continue to come from the uploaded package.
+
+Exact filenames (case-insensitive), then exact extensionless stems take precedence
+before legacy normalized stems. Equivalent exact uploaded matches take priority over
+shared matches. Competing files in a tier block compilation, with candidate names
+and source comments; rename files or use a unique filename with extension. Unlike
+the legacy resolver, ambiguous normalized stems never silently pick a winner.
+Normalized output collisions also block publication. A missing library warns when
+the uploaded assets suffice; unresolved required assets block compilation.
+
+The assets folder may be omitted or empty when all media come from the library.
+Each build captures settings at upload start, indexes once, and stages only selected
+shared media. Later builds discover library changes. Asset counts deduplicate repeated
+references and aliases selecting the same candidate. Build-private
+`asset_selections.json` records actual source selections and local paths, never included
+in distributable modules. CLI callers may opt in with `--shared-assets-dir PATH`;
+without that argument, CLI behavior remains independent of saved UI settings.
 
 Settings persist as UTF-8 JSON in the per-user configuration directory:
 `%APPDATA%\WiRED\ModuleCompiler\settings.json` on Windows (falling back to

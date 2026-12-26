@@ -100,7 +100,7 @@ def save_library_settings():
     settings = LibrarySettings(request.form.get("library_enabled") == "on",
                                request.form.get("library_directory", ""))
     error = library_store().save(settings)
-    flash(error or "Shared Asset Library settings saved. Retrieval is not yet active (MC2.2).",
+    flash(error or "Shared Asset Library settings saved.",
           "error" if error else "success")
     return redirect(url_for("index"))
 
@@ -109,7 +109,7 @@ def inject_assets(temp_path: Path):
     """Locate uploaded assets without replacing any shared compiler directory."""
     assets = [p for p in temp_path.rglob("*") if p.is_dir() and p.name.lower() == "assets"]
     if not assets:
-        raise RuntimeError("No assets folder found in ZIP.")
+        return temp_path / "assets", None
     return assets[0], None
 
 def allowed_file(filename: str) -> bool:
@@ -123,6 +123,8 @@ def index():
 
 @app.route("/build", methods=["POST"])
 def build_module():
+    library_settings, library_error = library_store().load()
+    library_error = library_error or validate(library_settings)
     uploaded_file = request.files.get("zip_file")
 
     if not uploaded_file or uploaded_file.filename == "":
@@ -157,6 +159,8 @@ def build_module():
         result = run_compiler_pipeline(
             docx_path, BUILD_DIR, build_dir=build_dir, build_id=build_id,
             assets_dir=assets_dir, resources_dir=resources_dir,
+            shared_assets_dir=Path(library_settings.directory) if library_settings.enabled and not library_error else None,
+            shared_settings_error=library_error,
             auto_word_formatting=request.form.get("auto_word_formatting") == "on",
         )
         return render_template("index.html", build_success=True,

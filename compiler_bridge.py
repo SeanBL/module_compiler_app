@@ -22,7 +22,9 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
                           build_id: str | None = None,
                           build_dir: Path | None = None,
                           assets_dir: Path | None = None,
-                          resources_dir: Path | None = None) -> dict:
+                          resources_dir: Path | None = None,
+                          shared_assets_dir: Path | None = None,
+                          shared_settings_error: str | None = None) -> dict:
     # Flask reserves its directory before upload ingestion, so even early errors
     # and annotations belong to the same identifier.
     if build_dir is None:
@@ -37,6 +39,7 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
         output_dir = compile_module(
             input_docx, build_dir / "module.json", build_dir=build_dir,
             build_id=build_id, assets_dir=assets_dir, resources_dir=resources_dir,
+            shared_assets_dir=shared_assets_dir, shared_settings_error=shared_settings_error,
             auto_word_formatting=auto_word_formatting,
         )
         compiled = True
