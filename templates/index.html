@@ -79,6 +79,19 @@
       </section>
       {% endif %}
 
+      <details class="library-settings" {% if library_error %}open{% endif %}>
+        <summary>Shared Asset Library settings</summary>
+        <p class="note">Shared asset retrieval is not yet active. It will be implemented in MC2.2. Builds continue to use the uploaded ZIP.</p>
+        {% if library_error %}<p class="message error" role="status">{{ library_error }}</p>{% endif %}
+        <form action="{{ url_for('save_library_settings') }}" method="post">
+          <label><input type="checkbox" name="library_enabled" {% if library_settings.enabled %}checked{% endif %}> Enable shared asset library</label>
+          <label class="label" for="library_directory">Local directory path (enter or paste the full path)</label>
+          <input type="text" id="library_directory" name="library_directory" value="{{ library_settings.directory }}" aria-describedby="library-path-help">
+          <p class="note" id="library-path-help">Copy the folder path from File Explorer and paste it here without surrounding quotes. Spaces and Unicode characters are supported. This browser interface does not provide a native folder picker.</p>
+          <button type="submit" class="secondary-btn">Save library settings</button>
+        </form>
+      </details>
+
       <form action="{{ url_for('build_module') }}" method="post" enctype="multipart/form-data" class="build-form">
         <label for="zip_file" class="label">Module package (.zip)</label>
         <div id="drop-zone" class="drop-zone">

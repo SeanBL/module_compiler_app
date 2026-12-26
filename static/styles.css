@@ -230,6 +230,10 @@ body {
     transform: rotate(360deg);
   }
 }
+.library-settings { margin: 18px 0; padding: 12px; border: 1px solid #cbd5df; border-radius: 8px; }
+.library-settings summary { cursor: pointer; }
+.library-settings .label { display: block; margin-top: 12px; }
+#library_directory { width: 100%; box-sizing: border-box; padding: 8px; }
 /* Compiler diagnostics: native details preserve keyboard behavior without JS. */
 .card, .build-results, #diagnostic-list, .diagnostic-heading, .diagnostic-body { min-width: 0; }
 .card, .selected-file, .build-results { overflow-wrap: anywhere; }

@@ -27,6 +27,7 @@ import mammoth
 import json
 import re
 from module_compiler.version import COMPILER_VERSION
+from module_compiler.library_settings import LibrarySettings, SettingsStore, settings_path, validate
 
 print("=" * 70)
 print(f"WiRED HealthMAP Module Compiler v{COMPILER_VERSION}")
@@ -79,6 +80,29 @@ app = Flask(
 app.jinja_env.globals["present_diagnostics"] = present_report
 
 app.secret_key = "replace-this-with-a-real-secret-key"
+
+
+app.config["LIBRARY_SETTINGS_PATH"] = settings_path()
+
+
+def library_store():
+    return SettingsStore(app.config["LIBRARY_SETTINGS_PATH"])
+
+
+@app.context_processor
+def library_context():
+    settings, error = library_store().load()
+    return {"library_settings": settings, "library_error": error or validate(settings)}
+
+
+@app.route("/settings/shared-assets", methods=["POST"])
+def save_library_settings():
+    settings = LibrarySettings(request.form.get("library_enabled") == "on",
+                               request.form.get("library_directory", ""))
+    error = library_store().save(settings)
+    flash(error or "Shared Asset Library settings saved. Retrieval is not yet active (MC2.2).",
+          "error" if error else "success")
+    return redirect(url_for("index"))
 
 
 def inject_assets(temp_path: Path):
