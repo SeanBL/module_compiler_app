@@ -37,6 +37,14 @@ def describe(diagnostic):
             if reference and not any(c.isalnum() for c in reference):
                 title = 'Unresolved punctuation in image column'
                 correction = 'Review whether this character is accidental text or an intended image reference. Correct the Word cell or include the intended asset.'
+    elif code == 'IMAGE_STRAY_TEXT_IGNORED':
+        title = 'Accidental image-cell text ignored'
+    elif code == 'IMAGE_UNUSED_TRAILING_TEXT':
+        title = 'Unused trailing image-cell text'
+    elif code == 'IMAGE_CELL_COMPETING':
+        title = 'Competing image references'
+    elif code == 'IMAGE_CELL_UNCLEAR':
+        title = 'Image cell needs clarification'
     elif code == 'ASSET_AMBIGUOUS':
         title = 'Ambiguous asset reference'
     elif code == 'ASSET_OUTPUT_COLLISION':

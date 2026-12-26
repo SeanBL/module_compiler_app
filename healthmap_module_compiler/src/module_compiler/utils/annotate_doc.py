@@ -158,6 +158,8 @@ def generate_annotated_doc(input_path: Path, output_path: Path, error_slide_id=N
             if not runs:
                 continue
             group = (origin.source_slide_id, origin.block) if broad else (actual.block, actual.cell_id, actual.paragraph)
+            if diagnostic.code == 'IMAGE_CELL_COMPETING':
+                group = (actual.block, actual.cell_id)  # One primary comment per physical cell.
             if group in groups:
                 continue
             groups.add(group)

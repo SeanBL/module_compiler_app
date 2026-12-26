@@ -69,6 +69,8 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
                 shutil.copytree(source, target)
             else:
                 target.mkdir()
+        from .asset_resolution import AssetIndex
+        report.asset_index = AssetIndex(inputs / "assets", shared_assets_dir, normalize_filename, report)
         staged_package = work / "package"
         staged_package.mkdir()
         staged_json = work / "module.json"

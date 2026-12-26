@@ -57,3 +57,24 @@ Missing settings default to disabled. Invalid or unreadable settings produce a
 disabled state with feedback. Saves use a temporary sibling file and atomic
 replacement so a failed write leaves previous saved settings intact. Settings are
 not included in module packages.
+
+## Image-cell recovery and filename suggestions (MC3.1)
+
+During compilation, image paragraphs are checked against the same build-local asset
+index used for hybrid resolution. Empty paragraphs remain ignored. With exactly one
+unambiguous reference, isolated punctuation or a single unresolved letter may be
+ignored with a warning and a comment on the original stray paragraph. A valid
+single-letter filename is never discarded. When the first meaningful reference resolves uniquely, trailing plain text with
+no asset match, ambiguity, explicit filename/path/command syntax, or plausible
+filename suggestion retains legacy first-reference behavior with an unused-text
+warning. This is a conservative compatibility heuristic, not a claim that the text
+was accidental. Meaningful preceding text, competing references, and uncertain
+filename or command content still block compilation for clarification. Existing separate image rows,
+slide commands, and runtime contracts remain unchanged. Standalone structural
+extraction without a build asset index retains its existing behavior.
+
+Unresolved filenames may receive up to three deterministic local similarity
+suggestions, labeled with source and shared relative folder. Short references and
+weak similarities are suppressed. Suggestions never substitute files automatically.
+Original cell paragraphs and recovery diagnostics remain in build-private records;
+original documents, embedded thumbnails, and source assets are not modified.

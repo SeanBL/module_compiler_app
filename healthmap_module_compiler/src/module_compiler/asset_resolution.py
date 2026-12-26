@@ -82,10 +82,28 @@ class AssetIndex:
         stem = name.stem if name.suffix.lower() in MEDIA else reference
         return self.normal.get(self.normalize(stem), [])
 
+    def suggestions(self, reference):
+        from difflib import SequenceMatcher
+        key = self.normalize(Path(reference).stem if Path(reference).suffix.lower() in MEDIA else reference)
+        if len(key) < 4:
+            return ''
+        ranked = []
+        for name, candidates in self.normal.items():
+            if abs(len(key) - len(name)) > max(2, len(key) // 4):
+                continue
+            score = SequenceMatcher(None, key, name, autojunk=False).ratio()
+            if score < 0.78:
+                continue
+            for source, path in candidates:
+                label = source + ': ' + str(path.relative_to(self.shared) if source == 'shared' else path.name)
+                ranked.append((-score, label.casefold(), label))
+        labels = list(dict.fromkeys(item[2] for item in sorted(ranked)))[:3]
+        return (' Possible filenames (suggestions only; correct the Word reference): ' + '; '.join(labels)) if labels else ''
+
 
 
 def resolve_assets(references, uploaded, shared, build_dir, report, normalize, provenance):
-    index = AssetIndex(uploaded, shared, normalize, report)
+    index = getattr(report, 'asset_index', None) or AssetIndex(uploaded, shared, normalize, report)
     selected = {}
     records = []
     summary = dict(required=len(references), uploaded=0, shared=0, unresolved=0, ambiguous=0)
@@ -99,9 +117,10 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
                        provenance=origin, correction=correction)
         if not candidates:
             summary['unresolved'] += 1
+            suggestions = index.suggestions(reference)
             error('ASSET_NOT_FOUND', 'Missing assets: ' + reference,
                   ('Include the asset in the ZIP assets folder or enable the shared library and place it there.' if shared is None else
-                   'Include the asset in the ZIP assets folder or available shared library; check the reference and library availability.'))
+                   'Include the asset in the ZIP assets folder or available shared library; check the reference and library availability.') + suggestions)
             continue
         if len(candidates) > 1:
             summary['ambiguous'] += 1
@@ -147,6 +166,8 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
     # Multiple spellings/aliases selecting one physical candidate count once.
     summary['uploaded'] = len({r['path'] for r in records if r['source'] == 'uploaded' and r['retrieved']})
     summary['shared'] = len({r['path'] for r in records if r['source'] == 'shared' and r['retrieved']})
+    for slot in report.source_map.get('rejected_image_cells', {}).values():
+        summary[slot['kind']] += 1
     summary['required'] = summary['uploaded'] + summary['shared'] + summary['unresolved'] + summary['ambiguous']
     report.asset_summary = summary
     (build_dir / 'asset_selections.json').write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding='utf-8')

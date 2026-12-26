@@ -762,6 +762,11 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
                         for p in cell.paragraphs
                         if normalize(p.text)
                     ]
+                    if label == "image":
+                        from ..image_cell import interpret_image_cell
+                        interpreted = interpret_image_cell(cell, capture, current_slide, normalize)
+                        if interpreted is not None:
+                            texts = interpreted
                     if texts:
                         row_data[label] = texts
 
