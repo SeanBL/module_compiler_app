@@ -77,9 +77,29 @@
               <span class="diagnostic-heading"><strong>{{ item.title }}</strong><span>{{ item.header }}</span>{% if item.context %}<small>{{ item.context }}</small>{% endif %}</span>
             </summary>
             <div class="diagnostic-body">
-              <p><strong>Problem:</strong> {{ item.problem }}</p>
+              <p><strong>{{ 'Status' if item.visual and item.visual.recovered else 'Problem' }}:</strong> {{ item.problem }}</p>
+              {% if item.visual and item.visual.recovered %}<p><strong>Original reference:</strong> {{ item.visual.original }}</p>{% endif %}
               {% if item.excerpt %}<p class="source-excerpt"><strong>Relevant source text:</strong> {{ item.excerpt }}</p>{% endif %}
-              {% if item.correction %}<p><strong>How to fix:</strong> {{ item.correction }}</p>{% endif %}
+              {% if item.correction and not item.visual %}<p><strong>How to fix:</strong> {{ item.correction }}</p>{% endif %}
+              {% if item.visual %}
+              <section class="visual-evidence" aria-label="Visual image comparison">
+                {% if item.visual.candidates|length != 1 %}<p><strong>{{ item.visual.classification }}</strong></p>{% endif %}
+                <div class="visual-comparison">
+                  {% if item.visual.thumbnail %}<figure><img src="{{ url_for('visual_preview', build_id=build_id, artifact_id=item.visual.thumbnail) }}" alt="Original embedded Word thumbnail"><figcaption>Original Word thumbnail</figcaption></figure>{% endif %}
+                  {% for candidate in item.visual.candidates %}
+                  <figure>{% if candidate.preview %}<img src="{{ url_for('visual_preview', build_id=build_id, artifact_id=candidate.preview) }}" alt="Suggested image {{ candidate.filename }}">{% endif %}
+                    <figcaption><strong>{{ 'Recovered asset' if item.visual.recovered else 'Suggested image' }}:</strong> {{ candidate.filename }}<br>{{ candidate.label }}<br><strong>Source:</strong> {{ 'Uploaded package' if candidate.source == 'uploaded' else 'Shared library' }}{% if '/' in candidate.relative_path %} ({{ candidate.relative_path.rsplit('/', 1)[0] }}){% endif %}</figcaption>
+                  </figure>
+                  {% endfor %}
+                </div>
+                {% if item.visual.additional %}<p>{{ item.visual.additional }} additional candidates are recorded. Display truncation does not resolve ambiguity.</p>{% endif %}
+                {% for notice in item.visual.notices %}<p>{{ notice }}</p>{% endfor %}
+                {% if item.visual.recovered %}<p>The recovered asset has been included in the compiled module. No further correction is required for this build.</p>{% endif %}
+                <p><strong>{{ 'Recommended source correction' if item.visual.recovered else 'How to fix' }}:</strong> {{ item.correction }}</p>
+                {% if item.visual.filename_suggestions %}<p>Other filename suggestions (name similarity only): {{ item.visual.filename_suggestions|join('; ') }}</p>{% endif %}
+                {% if not item.visual.recovered %}<p>Suggestions are optional recommendations. If none of the suggested images is correct, locate the intended asset in your uploaded package{% if library_settings.enabled %} or Shared Asset Library{% endif %}. Add it if necessary, then enter its correct filename in the original Word document and recompile.</p>{% endif %}
+              </section>
+              {% endif %}
               <details class="technical-details"><summary>Technical details</summary><pre>{{ item.technical }}</pre></details>
             </div>
           </details>

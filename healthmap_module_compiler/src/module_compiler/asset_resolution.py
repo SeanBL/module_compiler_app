@@ -109,8 +109,23 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
     summary = dict(required=len(references), uploaded=0, shared=0, unresolved=0, ambiguous=0)
     destinations = {}
     staged = {}
+    from .visual_recovery import missing_references, session, has_thumbnail
+    missing_references(report, index, uploaded)
     for reference in sorted(references):
         candidates = index.choose(reference)
+        recovered = False
+        recovery = None
+        if not candidates and report.inventory is not None and has_thumbnail(report, reference):
+            try:
+                recovery = session(report, index, uploaded)
+                match = recovery.suggest(reference)
+                if match:
+                    candidates = [match]
+                    recovered = True
+            except Exception:
+                # Observational failures must not replace actionable asset errors.
+                from .build_workspace import record_failure
+                record_failure(build_dir, 'visual recovery evaluation')
         origin = provenance(reference)
         def error(code, message, correction):
             report.add(code, message, category='asset', original=reference,
@@ -120,7 +135,8 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
             suggestions = index.suggestions(reference)
             error('ASSET_NOT_FOUND', 'Missing assets: ' + reference,
                   ('Include the asset in the ZIP assets folder or enable the shared library and place it there.' if shared is None else
-                   'Include the asset in the ZIP assets folder or available shared library; check the reference and library availability.') + suggestions)
+                   'Include the asset in the ZIP assets folder or available shared library; check the reference and library availability.') + suggestions
+                  + (recovery.correction(reference) if recovery else ''))
             continue
         if len(candidates) > 1:
             summary['ambiguous'] += 1
@@ -135,15 +151,22 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
         records.append(record)
         output = normalize(path.stem) + '.webp' if path.suffix.lower() in RASTER else normalize(path.name)
         outputs = [output]
+        collision = False
         if path.suffix.lower() in {'.mp4', '.webm'}:
             outputs.append(Path(output).stem + '_poster.jpg')
         for name in outputs:
             if name in destinations and destinations[name] != path:
+                collision = True
                 error('ASSET_OUTPUT_COLLISION', 'Selected assets would overwrite output ' + name + '.',
                       'Rename the selected files and update their references so their normalized output names differ.')
             destinations[name] = path
+        if recovered and collision:
+            summary['unresolved'] += 1
+            continue
         try:
-            if source == 'shared':
+            if recovered:
+                selected[reference] = recovery.retrieve(reference, source, path)
+            elif source == 'shared':
                 if path not in staged:
                     # Recheck links/boundary at retrieval, then stage only selected media.
                     if (linked(path) or not path.resolve().is_relative_to(index.shared)
@@ -159,7 +182,13 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
                     pass
                 selected[reference] = path
             record['retrieved'] = True
-        except OSError:
+            if recovered:
+                report.add('IMAGE_EXACT_RECOVERED', 'Recovered unresolved image reference ' + reference
+                           + ' using ' + path.name + ' (' + source + ', '
+                           + recovery.expected[reference]['method'] + ').', severity='warning', category='asset',
+                           original=reference, provenance=origin,
+                           correction='Replace the original Word image reference with ' + path.name + ' and rebuild.')
+        except (OSError, ValueError, RuntimeError):
             summary['unresolved'] += 1
             error('ASSET_RETRIEVAL_FAILED', 'Selected asset could not be read or staged: ' + reference,
                   'Check file availability and read permissions, then rebuild. This is a file-processing failure, not a spelling correction.')

@@ -285,6 +285,25 @@ def preview_annotated(build_id):
 
 
 
+@app.route('/visual-preview/<build_id>/<artifact_id>')
+def visual_preview(build_id, artifact_id):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', build_id) or not re.fullmatch(r'[0-9a-f]{64}', artifact_id):
+        abort(404)
+    from module_compiler.visual_matching import safe_path
+    build = BUILD_DIR / build_id
+    data = load_report(build)
+    evidence = (data or {}).get('visual_evidence', {})
+    allowed = {e.get('thumbnail') for e in evidence.values()}
+    allowed.update(c.get('preview') for e in evidence.values() for c in e.get('candidates', []))
+    if artifact_id not in allowed:
+        abort(404)
+    try:
+        path = safe_path(BUILD_DIR, build / 'work' / 'visual-previews' / (artifact_id + '.png'))
+        return send_file(path, mimetype='image/png', conditional=True)
+    except (OSError, ValueError, RuntimeError):
+        abort(404)
+
+
 @app.route('/diagnostics/<build_id>')
 def download_diagnostics(build_id):
     if not re.fullmatch(r'[A-Za-z0-9_-]+', build_id):

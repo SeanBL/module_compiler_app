@@ -75,8 +75,8 @@ Word content falls back to its existing extracted text rather than dropping it.
 
 ## Private visual matching evaluation (MC3.3A)
 
-Visual matching is an explicit local evaluation command. It has no connection
-to filename resolution or compilation decisions. With `src` on `PYTHONPATH`:
+The standalone evaluator is an explicit local command that does not change
+filename resolution or compilation decisions. With `src` on `PYTHONPATH`:
 
 ```powershell
 python -m module_compiler.visual_matching --source-build EXISTING_BUILD --uploaded UPLOADED_ASSETS --shared ENABLED_LIBRARY --evaluations-root PRIVATE_EVALUATIONS
@@ -108,3 +108,32 @@ are not rendered. Exact pixels require equal EXIF-oriented dimensions and all
 or color management. Incomplete evaluations and unavailable files retain their
 reasons. A session represents observed input snapshots; rebuild/re-evaluate
 after input changes. Evaluation artifacts are never runtime package inputs.
+
+## Visual recovery diagnostics (MC3.3B)
+
+Compilation keeps successful filename resolution authoritative. Only unresolved
+references with embedded image evidence, or recognized image cells with missing
+filenames, trigger a build-scoped visual session. Strong/weak perceptual matches
+are suggestions only and remain blocking. Diagnostic cards show the original
+thumbnail and up to three labeled candidate previews; additional contenders are
+disclosed. Correct the original filename in Word to resolve suggestions.
+
+Automatic recovery is restricted to a unique exact binary/decoded-pixel match
+with complete supported candidate evidence, a single certain source association
+and runtime image field, neutral verified Word presentation, and compatible
+opaque RGB/grayscale PNG/JPEG processing. Orientation, transparency, effects,
+fallbacks, merged/multiple associations, ambiguous filenames, competing exact or
+strong candidates, unsupported candidate evidence and incomplete evaluations
+prevent recovery. Retrieved bytes are checked against the matching identity and
+stored in an owned private snapshot before normal conversion/packaging. A
+successful retrieval produces an exact-recovery warning naming the source and
+permanent Word correction. Source files are never edited.
+
+A recognized thumbnail-only image cell requires a filename/clarification. The
+current source map does not positively establish its runtime image target, so
+missing filenames are not automatically repaired. Image-free cells and drawings
+outside recognized image slots retain existing behavior. Private bounded PNG
+previews and matching records stay under the owning build's `work` directory.
+Preview routes accept only validated build/content identifiers recorded in that
+build's diagnostics; they never serve shared-library paths. No new settings,
+approval workflow, dependency or persistent mapping is introduced.

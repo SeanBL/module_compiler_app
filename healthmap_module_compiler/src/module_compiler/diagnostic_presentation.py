@@ -35,8 +35,26 @@ def describe(diagnostic):
                  'STRUCTURAL_AMBIGUOUS': 'Ambiguous column labels',
                  'STRUCTURAL_MISSING': 'Missing required structural label'}[code]
         excerpt = d.get('original')
+    elif code == 'IMAGE_EXACT_RECOVERED':
+        title = 'Exact image reference recovered'
+        problem = 'Image recovered successfully. No further correction is required for this build.'
+        correction = (correction or '').replace('Replace the original Word image reference with ',
+                     'To prevent this warning in future compilations, update the original Word filename to ')
+    elif code == 'IMAGE_REFERENCE_MISSING':
+        title = 'Missing image filename'
+        problem = 'This image has a thumbnail but no filename.'
+        correction = 'Enter the correct filename in the original Word image cell and recompile. Clarify the intended role of the image if needed.'
+        if 'Suggested filenames:' in (d.get('correction') or ''):
+            correction += ' Suggested filenames: ' + d['correction'].split('Suggested filenames:', 1)[1].split('. Correct the image filename', 1)[0].strip()
     elif code == 'ASSET_NOT_FOUND':
         title = 'Unresolved image reference'
+        if ' Visual evidence:' in (correction or ''):
+            suggestions = ''
+            if 'Suggested filenames:' in correction:
+                suggestions = correction.split('Suggested filenames:', 1)[1].split('. Correct the image filename', 1)[0].strip()
+            correction = ('Compare the embedded thumbnail with the suggested assets. '
+                          + ('Suggested filenames: ' + suggestions + '. ' if suggestions else '')
+                          + 'Enter the correct filename in the original Word document and recompile. Suggestions require author verification.')
         reference = d.get('original')
         if reference is not None:
             problem = 'Image reference "' + reference + '" could not be found.'
@@ -177,9 +195,17 @@ def present_report(data, success=False, failed=False):
     items = []
     for diagnostic in data.get('diagnostics', ()):
         header, context = location(diagnostic)
-        items.append({**describe(diagnostic), 'severity': diagnostic['severity'], 'header': header,
-                      'context': context, 'technical': json.dumps(diagnostic, indent=2, ensure_ascii=False),
-                      'position': position(diagnostic)})
+        text = describe(diagnostic)
+        evidence = data.get('visual_evidence', {}).get(diagnostic.get('original'))
+        visual = visual_presentation(diagnostic, evidence) if evidence else None
+        if visual:
+            text['excerpt'] = None  # Reference is already in the problem/status.
+            text['problem'] = visual['problem']
+            text['correction'] = visual['correction']
+        items.append({**text, 'severity': diagnostic['severity'], 'header': header,
+                      'context': context, 'technical': json.dumps(dict(diagnostic=diagnostic, visual_evidence=evidence) if evidence else diagnostic, indent=2, ensure_ascii=False),
+                      'position': position(diagnostic),
+                      'visual': visual})
     items.sort(key=lambda item: item['position'])  # Stable; unknown positions follow known ones.
     incomplete = None
     if data and not data.get('validation_complete', True):
@@ -191,6 +217,44 @@ def present_report(data, success=False, failed=False):
             'module': data.get('module', {}), 'incomplete': incomplete,
             'meaningful_annotations': bool(items and data.get('annotation', {}).get('status') == 'available'
                                           and data.get('annotation', {}).get('comments', 0) > 0)}
+
+
+def visual_presentation(diagnostic, evidence):
+    """View-only copy; raw matching evidence remains in reports/details."""
+    recovered = diagnostic['code'] == 'IMAGE_EXACT_RECOVERED' and evidence.get('retrieved') is True
+    candidates = [dict(c) for c in evidence.get('candidates', [])]
+    names = ', '.join('"' + c['filename'] + '"' for c in candidates)
+    missing = diagnostic['code'] == 'IMAGE_REFERENCE_MISSING'
+    if recovered:
+        problem = 'Image recovered successfully.'
+        correction = ('Update the original Word filename to ' + names + ' to prevent this warning in future compilations.')
+        for candidate in candidates:
+            candidate['label'] = 'Exact image match'
+    elif missing:
+        problem = 'This image has a thumbnail but no filename.'
+        correction = 'Compare the images, then enter the correct filename in the original Word image cell and recompile. Clarify the intended role of the image if needed.'
+    else:
+        problem = 'Image reference "' + (diagnostic.get('original') or '') + '" could not be found.'
+        correction = ('Compare the images. If a suggested image is correct, replace the filename in the original Word document with '
+                      + names + ' and recompile.' if names else 'Enter the intended asset filename in the original Word document and recompile.')
+    limitations = evidence.get('limitations', [])
+    notices = []
+    if limitations and not recovered:
+        notices.append('Image verification is incomplete; automatic recovery was not possible.')
+    if any('association' in reason or 'target' in reason for reason in limitations) and not recovered:
+        notices.append('The intended role of this image needs clarification.')
+    # Keep useful filename-only suggestions distinct, excluding visual duplicates.
+    filename_suggestions = []
+    raw = diagnostic.get('correction') or ''
+    marker = ' Possible filenames (suggestions only; correct the Word reference): '
+    if marker in raw and not recovered:
+        labels = raw.split(marker, 1)[1].split(' Visual evidence:', 1)[0]
+        filename_suggestions = [label for label in labels.split('; ')
+                                if not any(c['relative_path'] in label for c in candidates)]
+    return dict(evidence, candidates=candidates, recovered=recovered, missing=missing,
+                original=diagnostic.get('original'), problem=problem, correction=correction,
+                notices=notices, filename_suggestions=filename_suggestions,
+                classification='Exact image match' if recovered else evidence.get('classification'))
 
 
 def comment_text(diagnostic):

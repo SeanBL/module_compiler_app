@@ -122,7 +122,7 @@ class DiagnosticReport:
         self.persist()
 
     def data(self):
-        return {'asset_summary': getattr(self, 'asset_summary', None), 'build_id': self.build_dir.name, 'annotation': self.annotation, 'module': self.module, 'diagnostics': [asdict(d) for d in self.items],
+        return {'visual_evidence': getattr(self, 'visual_evidence', {}), 'asset_summary': getattr(self, 'asset_summary', None), 'build_id': self.build_dir.name, 'annotation': self.annotation, 'module': self.module, 'diagnostics': [asdict(d) for d in self.items],
                 'errors': sum(d.severity == 'error' for d in self.items),
                 'warnings': sum(d.severity == 'warning' for d in self.items),
                 'validation_complete': not self.skipped,

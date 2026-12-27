@@ -62,7 +62,7 @@ def interpret_image_cell(cell, capture, slide, normalize):
                 and any(c.isalpha() for c in text)
                 and all(c.isalpha() or c.isspace() or c in "-'\u2019," for c in text))
     chosen = matches[retained][0][1].name if retained else None
-    rejected = False
+    rejected = []
     for p, text in entries:
         if text == retained:
             continue  # Never label the verified retained reference as invalid.
@@ -78,9 +78,13 @@ def interpret_image_cell(cell, capture, slide, normalize):
                        provenance=origin(p),
                        correction='Review the unused text in the original Word image cell. Legacy first-reference compatibility was applied; confirm the retained asset is intended.')
         else:
-            rejected = True
-            report.add('IMAGE_CELL_UNCLEAR', 'Additional image-cell content requires clarification: ' + text,
-                       category='source document', original=text, provenance=origin(p),
-                       correction='Clarify the intended image for this row and remove only accidental text. Keep legitimate images in their existing separate content rows.'
-                       + (report.asset_index.suggestions(text) if not matches[text] else ''))
+            rejected.append((p, text))
+    if rejected:
+        locations = tuple(o for p, text in rejected for o in origin(p).origins)
+        text = '; '.join(text for p, text in rejected)
+        report.add('IMAGE_CELL_UNCLEAR', 'Additional image-cell content requires clarification: ' + text,
+                   category='source document', original=text,
+                   provenance=replace(slide.provenance, origins=locations),
+                   correction='Clarify the intended image for this row and remove only accidental text. Keep legitimate images in their existing separate content rows.'
+                   + ''.join(report.asset_index.suggestions(text) for p, text in rejected if not matches[text]))
     return reject('unresolved') if rejected else [retained]

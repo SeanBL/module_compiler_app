@@ -271,3 +271,11 @@ summary:focus-visible, button:focus-visible, a:focus-visible { outline: 3px soli
 .asset-summary { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 12px; margin: 12px 0; background: #f4f6f8; border-radius: 8px; }
 .asset-summary strong { flex-basis: 100%; }
 .library-status { display: inline-block; margin-left: 8px; padding: 2px 8px; background: #eef2f6; border-radius: 4px; font-weight: 600; }
+/* Build-private visual diagnostic comparisons. */
+.visual-comparison { display: flex; flex-wrap: wrap; gap: 1rem; }
+.visual-comparison figure { flex: 1 1 180px; margin: 0; max-width: 320px; overflow-wrap: anywhere; }
+.visual-comparison img { width: auto; max-width: 100%; height: auto; max-height: 240px; object-fit: contain; }
+.visual-evidence { margin-block: 1rem; }
+.visual-comparison figcaption { margin-top: .5rem; line-height: 1.5; }
+.visual-comparison img { min-width: 80px; min-height: 80px; }
+@media (max-width: 600px) { .visual-comparison { flex-direction: column; } }
