@@ -182,6 +182,11 @@ def finalizing_slide(slide):
     try:
         yield
     except ValueError as error:
+        if id(slide) in capture.invalid_slides:
+            # A blocked label structure already explains why this slide cannot
+            # be interpreted; suppress dependent button/body validation cascades.
+            capture.current = lookahead
+            return
         from ..diagnostics import CURRENT
         report = CURRENT.get()
         if report is None:

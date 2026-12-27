@@ -27,7 +27,15 @@ def describe(diagnostic):
              'configuration': 'Configuration problem', 'file processing': 'File processing error',
              'internal compiler failure': 'Internal compiler error'}.get(d['category'], 'Compilation diagnostic')
     excerpt = None
-    if code == 'ASSET_NOT_FOUND':
+    if code in ('STRUCTURAL_HEADER_RECOVERED', 'STRUCTURAL_COLUMN_RECOVERED',
+                'STRUCTURAL_UNRECOGNIZED', 'STRUCTURAL_AMBIGUOUS', 'STRUCTURAL_MISSING'):
+        title = {'STRUCTURAL_HEADER_RECOVERED': 'Header label recovered',
+                 'STRUCTURAL_COLUMN_RECOVERED': 'Column label recovered',
+                 'STRUCTURAL_UNRECOGNIZED': 'Unrecognized structural label',
+                 'STRUCTURAL_AMBIGUOUS': 'Ambiguous column labels',
+                 'STRUCTURAL_MISSING': 'Missing required structural label'}[code]
+        excerpt = d.get('original')
+    elif code == 'ASSET_NOT_FOUND':
         title = 'Unresolved image reference'
         reference = d.get('original')
         if reference is not None:

@@ -15,6 +15,8 @@ from ..models.provenance import (ACTIVE, Capture, WordSourceIndex, Provenance,
 
 from .word_formatting import apply_word_formatting
 from .theme_colors import DocumentThemeColors
+from .structural_labels import (canonical_column, header_plans, header_diagnostic,
+                                resolve_columns, quiz_label_row, diagnostic)
 
 from ..models.blocks import (
     ParagraphBlock,
@@ -65,21 +67,7 @@ def is_list_paragraph(p) -> bool:
 
 
 def canonical_col_label(raw: str) -> str:
-    t = normalize(raw).lower().strip()
-
-    if "/" in t:
-        t = t.split("/", 1)[0].strip()
-
-    if "notes" in t:
-        return "notes"
-    if "english" in t:
-        return "english"
-    if "image" in t:
-        return "image"
-    if "button" in t:
-        return "button_labels"
-
-    return t
+    return canonical_column(raw)
 
 
 def is_slide_header(text: str) -> bool:
@@ -488,7 +476,9 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
 
         tbl = block
 
-        if len(tbl.rows) < 2 and not quiz_inline_mode:
+        boundaries = header_plans(tbl)
+
+        if len(tbl.rows) < 2 and not quiz_inline_mode and not boundaries:
             continue
 
         row_idx = 0
@@ -501,7 +491,8 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
             # -----------------------------
             # Start new slide
             # -----------------------------
-            if is_slide_header(first_cell):
+            plan = boundaries.get(row_idx)
+            if plan is not None:
 
                 # finalize previous slide
                 if current_slide is not None:
@@ -595,19 +586,27 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
 
                 current_slide = RawSlide(
                     slide_id=f"slide_{slide_index:03d}",
-                    header=first_cell,
+                    header=plan.header,
                     slide_type="panel",
                 )
 
                 capture.start_slide(current_slide)
-                label_row = tbl.rows[row_idx + 1]
-                col_labels = [
-                    canonical_col_label(c.text) for c in label_row.cells
-                ]
+                header_diagnostic(plan, row.cells[0], capture, current_slide)
+                if plan.labels_at is None:
+                    if id(current_slide) not in capture.invalid_slides:
+                        diagnostic('STRUCTURAL_MISSING', 'Missing column-label row after the slide header.',
+                                   row.cells[0], capture, current_slide)
+                    col_labels = []
+                    row_idx += 1
+                    continue
+                label_row = tbl.rows[plan.labels_at]
+                next_boundary = min((i for i in boundaries if i > row_idx), default=len(tbl.rows))
+                col_labels = resolve_columns(label_row, tbl.rows[plan.labels_at+1:next_boundary],
+                                             capture, current_slide)
 
                 print("DEBUG COL LABELS:", col_labels)
 
-                row_idx += 2
+                row_idx = plan.labels_at + 1
                 continue
 
             capture.row(row, ("question", "answer", "notes") if quiz_inline_mode else col_labels, current_slide)
@@ -625,6 +624,11 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
             # INLINE QUIZ PARSING
             # -----------------------------
             if quiz_inline_mode:
+
+                if row_idx == 0 and quiz_label_row(row):
+                    col_labels = resolve_columns(row, tbl.rows[1:], capture, current_slide, quiz=True)
+                    row_idx += 1
+                    continue
 
                 answer_text = row.cells[1].text if len(row.cells) > 1 else ''
                 # Preserve the existing English quiz label row and intentional
