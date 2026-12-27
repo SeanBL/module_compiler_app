@@ -4,6 +4,11 @@ import unicodedata
 
 
 def interpret_image_cell(cell, capture, slide, normalize):
+    # Observation is independent of asset lookup and must include empty cells.
+    try:
+        capture.index.thumbnails.image_cell(cell, capture, slide, normalize)
+    except Exception as error:
+        capture.index.thumbnails.issues.append('Image-cell context unavailable: ' + type(error).__name__)
     from .diagnostics import CURRENT
     report = CURRENT.get()
     if report is None or not hasattr(report, 'asset_index'):

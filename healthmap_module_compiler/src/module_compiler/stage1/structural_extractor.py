@@ -387,6 +387,7 @@ def _extract_raw_slides(docx_path: Path, *, auto_word_formatting: bool = False) 
     doc = Document(str(docx_path))
     capture = ACTIVE.get()
     capture.index = WordSourceIndex(doc)
+    capture.index.thumbnails.document = str(docx_path)
     metadata = extract_module_metadata(doc)
     capture.current = Provenance()
     no_final_quiz = False

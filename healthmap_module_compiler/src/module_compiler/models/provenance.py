@@ -74,6 +74,8 @@ class WordSourceIndex:
     def __init__(self, doc):
         from docx.table import Table
         from docx.text.paragraph import Paragraph
+        from ..word_thumbnails import WordThumbnails
+        self.thumbnails = WordThumbnails(doc)
         self.paragraphs = {}
         self.cells = {}
         self.locations = []
@@ -113,6 +115,10 @@ class WordSourceIndex:
         location = replace(location, text=text, runs=tuple(runs))
         self.paragraphs[paragraph._p] = location
         self.locations.append(location)
+        try:
+            self.thumbnails.paragraph(paragraph, location)
+        except Exception as error:
+            self.thumbnails.issues.append('Paragraph inspection unavailable: ' + type(error).__name__)
 
     def row_origins(self, row, labels=()):
         result = []

@@ -130,6 +130,11 @@ class DiagnosticReport:
 
     def persist(self):
         # JSON is the one report representation; the web route renders a text download.
+        if self.inventory is not None:
+            try:
+                self.source_map['thumbnails'] = self.inventory.thumbnails.persist(self.build_dir, self.source_map)
+            except Exception:
+                record_failure(self.build_dir, 'thumbnail persistence')
         for name, data in (('diagnostics.json', self.data()), ('source_map.json', self.source_map)):
             try:
                 (self.build_dir / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
