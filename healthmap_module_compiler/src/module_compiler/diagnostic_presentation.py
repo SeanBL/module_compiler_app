@@ -35,6 +35,8 @@ def describe(diagnostic):
                  'STRUCTURAL_AMBIGUOUS': 'Ambiguous column labels',
                  'STRUCTURAL_MISSING': 'Missing required structural label'}[code]
         excerpt = d.get('original')
+    elif code == 'IMAGE_USER_CONFIRMED':
+        title = 'Image reference corrected by user selection'
     elif code == 'IMAGE_EXACT_RECOVERED':
         title = 'Exact image reference recovered'
         problem = 'Image recovered successfully. No further correction is required for this build.'

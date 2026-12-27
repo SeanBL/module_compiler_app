@@ -279,3 +279,18 @@ summary:focus-visible, button:focus-visible, a:focus-visible { outline: 3px soli
 .visual-comparison figcaption { margin-top: .5rem; line-height: 1.5; }
 .visual-comparison img { min-width: 80px; min-height: 80px; }
 @media (max-width: 600px) { .visual-comparison { flex-direction: column; } }
+.selection-preview { max-width: 160px; max-height: 140px; width: auto; height: auto; object-fit: contain; }
+.correction-review { padding: 1rem; margin-block: 1rem; background: #f4f6f8; border-radius: 8px; }
+.correction-review form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block: .75rem; }
+.correction-review h3 { margin-top: 0; }
+.correction-counts, .selection-review-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.correction-counts { font-weight: 600; }
+.selection-review-list { padding-left: 1rem; }
+.selection-review-list li { margin-block: .75rem; }
+.candidate-card { padding: .75rem; border: 1px solid #cbd5df; border-radius: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; }
+.candidate-selected { border-color: #287048; background: #f0faf3; }
+.selection-status { color: #205c3a; font-weight: 600; }
+.candidate-card form { margin-top: auto; }
+.removal-btn { color: #8c1717; }
+.candidate-card .secondary-btn, .correction-review .secondary-btn { white-space: normal; }
+.selection-slot { margin-block: 1rem; }

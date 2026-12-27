@@ -112,7 +112,8 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
     from .visual_recovery import missing_references, session, has_thumbnail
     missing_references(report, index, uploaded)
     for reference in sorted(references):
-        candidates = index.choose(reference)
+        confirmed = getattr(report, 'applied_corrections', {}).get(reference)
+        candidates = [(confirmed['source'], Path(confirmed['path']))] if confirmed else index.choose(reference)
         recovered = False
         recovery = None
         if not candidates and report.inventory is not None and has_thumbnail(report, reference):
@@ -164,7 +165,13 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
             summary['unresolved'] += 1
             continue
         try:
-            if recovered:
+            if confirmed:
+                from .visual_matching import read_local
+                from hashlib import sha256
+                if sha256(read_local(build_dir, path)).hexdigest() != confirmed['content_id']:
+                    raise OSError('Confirmed asset changed')
+                selected[reference] = path
+            elif recovered:
                 selected[reference] = recovery.retrieve(reference, source, path)
             elif source == 'shared':
                 if path not in staged:
@@ -182,6 +189,13 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
                     pass
                 selected[reference] = path
             record['retrieved'] = True
+            if confirmed:
+                report.add('IMAGE_USER_CONFIRMED', 'Image reference corrected by user selection: '
+                           + (confirmed['reference'] or '(missing filename)') + ' to ' + confirmed['filename']
+                           + ' (' + source + ', explicit user confirmation).', severity='warning', category='asset',
+                           original=confirmed['reference'], provenance=origin,
+                           correction='The selected asset is included when this build succeeds. Permanently update the original Word filename to '
+                           + confirmed['filename'] + ' to avoid repeating this correction. Visual or medical identity was not independently verified.')
             if recovered:
                 report.add('IMAGE_EXACT_RECOVERED', 'Recovered unresolved image reference ' + reference
                            + ' using ' + path.name + ' (' + source + ', '

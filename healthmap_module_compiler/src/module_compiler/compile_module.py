@@ -34,7 +34,8 @@ def extract_slide_id_from_error(msg: str) -> str | None:
 def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None, *,
                    auto_word_formatting: bool = False, build_id: str | None = None,
                    assets_dir: Path | None = None, resources_dir: Path | None = None,
-                   shared_assets_dir: Path | None = None, shared_settings_error: str | None = None) -> Path:
+                   shared_assets_dir: Path | None = None, shared_settings_error: str | None = None,
+                   source_corrections: dict | None = None) -> Path:
     """Compile into an owned workspace and return its audited runtime directory.
 
     The requested CLI JSON is replaced atomically only after packaging succeeds.
@@ -51,6 +52,8 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
     work = build_dir / "work"
     work.mkdir()  # Exclusive claim; a repeated attempt must not touch old output.
     report = DiagnosticReport(build_dir)
+    report.source_corrections = source_corrections or {}
+    report.applied_corrections = {}
     token = CURRENT.set(report)
     try:
         report.shared_assets_dir = shared_assets_dir
@@ -70,6 +73,15 @@ def compile_module(input_path: Path, output_path: Path, build_dir: Path | None =
             else:
                 target.mkdir()
         from .asset_resolution import AssetIndex
+        from .image_selections import retain_context
+        try:
+            context = retain_context(build_dir, owned_docx, shared_assets_dir, auto_word_formatting, shared_settings_error)
+        except (OSError, ValueError, RuntimeError):
+            record_failure(build_dir, 'interactive correction context unavailable')
+            if source_corrections:
+                raise
+        if source_corrections and any(c['document_hash'] != context['document_hash'] for c in source_corrections.values()):
+            raise ValueError('Confirmed corrections belong to a different source document')
         report.asset_index = AssetIndex(inputs / "assets", shared_assets_dir, normalize_filename, report)
         staged_package = work / "package"
         staged_package.mkdir()
@@ -151,6 +163,9 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     report.module = {key: stage1_output[key] for key in ("module_title", "module_id") if stage1_output.get(key)}
     report.completed.append("extraction")
     report.snapshot(stage1_output.get("source_index"))
+    if len(report.applied_corrections) != len(report.source_corrections):
+        report.add('IMAGE_CONFIRMATION_INVALID', 'A confirmed image source slot could not be verified.', category='asset',
+                   correction='Review the original Word document and refresh the correction evidence.')
 
     raw_slides = stage1_output["slides"]
 

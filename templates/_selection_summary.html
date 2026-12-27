@@ -1,0 +1,25 @@
+{% from '_selection_controls.html' import fields with context %}
+{% if review and (review.offers or review.mode == 'applied') %}
+<section class="correction-review" aria-label="Image correction review">
+  {% if review.mode == 'applied' %}
+    <h3>Image corrections applied.</h3>
+    <p>The confirmed image corrections have been included in the compiled module. No further action is required for this build.</p>
+    <ul>{% for correction in review.applied %}<li>{{ correction.filename }} · {{ correction.header }} · Word table {{ correction.location.table + 1 }}, row {{ correction.location.row + 1 }}</li>{% endfor %}</ul>
+    <a class="secondary-btn" href="{{ url_for('review_corrections', build_id=review.build_id) }}">Review or change source-build image selections</a>
+  {% else %}
+    <h3>{{ 'Recompilation did not complete' if review.mode == 'failed' else 'Source-build selections' if review.mode == 'source_review' else 'Image corrections' }}</h3>
+    <div class="correction-counts"><span>{{ review.count }} image selection{{ '' if review.count == 1 else 's' }} confirmed</span><span>{{ review.remaining }} remaining image issue{{ '' if review.remaining == 1 else 's' }}</span><span>{{ review.other }} other blocking error{{ '' if review.other == 1 else 's' }}</span></div>
+    {% if review.mode == 'failed' %}<p>No valid ZIP was published for this attempt. Confirmations are retained for another attempt; review the remaining diagnostics below.</p>
+    {% elif review.ready %}<p>Ready to recompile. Your selections will be applied during recompilation. Compilation still requires validation and packaging.</p>
+    {% else %}<p>Some image issues may require manual Word correction. Confirming images does not resolve other blocking errors.</p>{% endif %}
+    {% if review.mode != 'failed' %}<p class="note">The diagnostic totals above describe this source build; pending selections do not change those totals.</p>{% endif %}
+    {% if review.latest and review.mode == 'source_review' %}<a class="secondary-btn" href="{{ url_for('review_corrections', build_id=review.latest) }}">View latest recompilation attempt</a>{% endif %}
+    <ul class="selection-review-list">{% for offer in review.offers if offer.selected %}<li><span>{{ offer.selected_name }} · {{ offer.header }} · Word table {{ offer.location.table + 1 }}, row {{ offer.location.row + 1 }}</span><a class="secondary-btn" href="{{ url_for('review_corrections', build_id=review.build_id) }}#slot-{{ offer.id }}">Change selection</a><form method="post" action="{{ url_for('update_corrections', build_id=review.build_id, action='remove') }}">{{ fields(review, offer.id) }}<button type="submit" class="secondary-btn removal-btn">Remove selection</button></form></li>{% endfor %}</ul>
+    <div class="button-row">
+      {% if review.count %}<form method="post" data-recompile action="{{ url_for('update_corrections', build_id=review.build_id, action='recompile') }}">{{ fields(review) }}<button type="submit" class="primary-btn">Recompile Module</button><span role="status" data-recompile-status></span></form>{% endif %}
+      <form method="post" data-recompile action="{{ url_for('update_corrections', build_id=review.build_id, action='refresh') }}">{{ fields(review) }}<button type="submit" class="secondary-btn">Refresh suggestions</button><span role="status" data-recompile-status></span></form>
+    </div>
+    <p class="note">Refresh suggestions if the available assets have changed. Changed candidates require confirmation again.</p>
+  {% endif %}
+</section>
+{% endif %}

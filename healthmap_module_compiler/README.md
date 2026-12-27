@@ -137,3 +137,34 @@ previews and matching records stay under the owning build's `work` directory.
 Preview routes accept only validated build/content identifiers recorded in that
 build's diagnostics; they never serve shared-library paths. No new settings,
 approval workflow, dependency or persistent mapping is introduced.
+
+## Confirmed image corrections (MC3.3C.1)
+
+Eligible visual diagnostic cards offer **Use this image**. This is explicit
+operator confirmation, not automatic visual verification. Confirm multiple
+images, change/remove choices, then choose **Recompile Module**. The original
+Word document and upload remain unchanged. Each attempt uses a new owned build
+and the normal compiler, asset conversion, audit and ZIP publication pipeline.
+Independent document/asset errors still block publication.
+
+C.1 supports single, unmerged Panel image cells with one embedded image, at
+most one authored reference and surviving content. Missing filenames in those
+cells can be corrected before normalization. Other layouts, uncertain/competing
+references and already resolved filenames have no replacement controls. Each
+physical cell has its own opaque selection identity, even when typos repeat.
+
+Confirmation verifies candidate bytes against original evidence and creates an
+owned snapshot. Changed/disappearing candidates are rejected. **Refresh
+suggestions** rebuilds evidence from retained input without another upload;
+only unchanged source/candidate identities retain eligible confirmations.
+Recompilation retains the original shared-library path, formatting option and
+resources; current personal settings do not redirect it. Unselected shared
+assets resolve normally against that retained directory's current contents.
+Confirmed snapshots remain usable if their original candidate disappears.
+
+Private contexts, selection manifests, snapshots and lineage remain outside
+distributable packages. New POST routes use build-specific CSRF tokens, local
+host/origin checks, revision checks, exclusive request locks and duplicate
+attempt tracking. The local Flask deployment remains the supported model.
+Browser-rendered interaction still requires manual acceptance. Retention and
+asset-library browsing remain deferred; no browser control is included here.

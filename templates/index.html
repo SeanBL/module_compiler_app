@@ -70,6 +70,9 @@
           <button type="button" class="secondary-btn" data-diagnostic-action="collapse" aria-controls="diagnostic-list">Collapse All</button>
         </div>
         <div id="diagnostic-list">
+          {% set review = selection_review(build_id) %}
+          {% include '_selection_summary.html' %}
+          {% from '_selection_controls.html' import comparison with context %}
           {% for item in view["items"] %}
           <details class="diagnostic diagnostic-{{ item.severity }}" {% if loop.first %}open{% endif %}>
             <summary>
@@ -84,6 +87,11 @@
               {% if item.visual %}
               <section class="visual-evidence" aria-label="Visual image comparison">
                 {% if item.visual.candidates|length != 1 %}<p><strong>{{ item.visual.classification }}</strong></p>{% endif %}
+                {% set slots = namespace(groups=[]) %}
+                {% if review and review.mode != 'applied' %}{% for offer in review.offers %}{% if offer.reference == item.visual.original or offer.diagnostic == item.visual.original %}{% set slots.groups = slots.groups + [offer] %}{% endif %}{% endfor %}{% endif %}
+                {% if slots.groups %}
+                {% for offer in slots.groups %}{{ comparison(offer, review) }}{% endfor %}
+                {% else %}
                 <div class="visual-comparison">
                   {% if item.visual.thumbnail %}<figure><img src="{{ url_for('visual_preview', build_id=build_id, artifact_id=item.visual.thumbnail) }}" alt="Original embedded Word thumbnail"><figcaption>Original Word thumbnail</figcaption></figure>{% endif %}
                   {% for candidate in item.visual.candidates %}
@@ -92,10 +100,12 @@
                   </figure>
                   {% endfor %}
                 </div>
+                {% endif %}
                 {% if item.visual.additional %}<p>{{ item.visual.additional }} additional candidates are recorded. Display truncation does not resolve ambiguity.</p>{% endif %}
-                {% for notice in item.visual.notices %}<p>{{ notice }}</p>{% endfor %}
+                {% if not slots.groups %}{% for notice in item.visual.notices %}<p>{{ notice }}</p>{% endfor %}{% endif %}
                 {% if item.visual.recovered %}<p>The recovered asset has been included in the compiled module. No further correction is required for this build.</p>{% endif %}
-                <p><strong>{{ 'Recommended source correction' if item.visual.recovered else 'How to fix' }}:</strong> {{ item.correction }}</p>
+                {% if slots.groups %}<p>Compare the images and select the correct asset. Confirmed selections will be applied when you recompile.</p><p class="note">You can also correct the filename in the original Word document and upload the revised package.</p>{% else %}
+                <p><strong>{{ 'Recommended source correction' if item.visual.recovered else 'How to fix' }}:</strong> {{ item.correction }}</p>{% endif %}
                 {% if item.visual.filename_suggestions %}<p>Other filename suggestions (name similarity only): {{ item.visual.filename_suggestions|join('; ') }}</p>{% endif %}
                 {% if not item.visual.recovered %}<p>Suggestions are optional recommendations. If none of the suggested images is correct, locate the intended asset in your uploaded package{% if library_settings.enabled %} or Shared Asset Library{% endif %}. Add it if necessary, then enter its correct filename in the original Word document and recompile.</p>{% endif %}
               </section>

@@ -39,7 +39,7 @@ class Recovery:
     def inspect(self, cell):
         occurrences = [o for o in self.inventory['occurrences'] if o['id'] in cell['occurrence_ids']]
         evidence = dict(classification='No reliable visual match', candidates=[], additional=0,
-                        limitations=[], thumbnail=None, eligible=False)
+                        limitations=[], thumbnail=None, eligible=False, cell_id=cell['origin']['cell_id'])
         try:
             occurrence = occurrences[0]
             blob = self.thumbnails._bytes[occurrence['media_id']]
@@ -143,6 +143,11 @@ class Recovery:
         cells = [cell for cell in self.inventory['image_cells']
                  if any(r['candidate'] == reference for r in cell['references'])]
         if len(cells) != 1:
+            for cell in cells:
+                evidence, _ = self.inspect(cell)
+                self.records['cell:' + cell['origin']['cell_id']] = evidence
+                self.records[reference] = evidence
+                self.persist()
             return None
         evidence, selected = self.inspect(cells[0])
         self.records[reference] = evidence
@@ -176,6 +181,8 @@ class Recovery:
 
     def persist(self):
         self.report.visual_evidence = self.records
+        from .image_selections import publish_offers
+        publish_offers(self)
         directory = self.report.build_dir / 'work' / 'visual-matching'
         directory.mkdir(parents=True, exist_ok=True)
         (directory / 'results.json').write_text(json.dumps(dict(records=self.records,
@@ -188,6 +195,8 @@ def missing_references(report, index, uploaded):
         return
     inventory = report.inventory.thumbnails.data(report.source_map)
     for cell in inventory['image_cells']:
+        if cell['origin']['cell_id'] in getattr(report, 'source_corrections', {}):
+            continue
         if not cell['missing_reference'] or not cell['occurrence_ids'] or not cell['owners']:
             continue
         key = 'missing:' + cell['origin']['cell_id']

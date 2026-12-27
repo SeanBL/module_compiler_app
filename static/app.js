@@ -116,6 +116,14 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 // Presentation controls only; upload, compilation, and diagnostic data are unchanged.
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('form[data-recompile]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      form.querySelector('button').disabled = true;
+      form.querySelector('[data-recompile-status]').textContent = 'Recompiling in a new build. Please wait…';
+    });
+  });
+});
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("[data-diagnostic-action]").forEach(function (button) {
     button.addEventListener("click", function () {

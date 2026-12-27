@@ -24,7 +24,8 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
                           assets_dir: Path | None = None,
                           resources_dir: Path | None = None,
                           shared_assets_dir: Path | None = None,
-                          shared_settings_error: str | None = None) -> dict:
+                          shared_settings_error: str | None = None,
+                          source_corrections: dict | None = None) -> dict:
     # Flask reserves its directory before upload ingestion, so even early errors
     # and annotations belong to the same identifier.
     if build_dir is None:
@@ -41,6 +42,7 @@ def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
             build_id=build_id, assets_dir=assets_dir, resources_dir=resources_dir,
             shared_assets_dir=shared_assets_dir, shared_settings_error=shared_settings_error,
             auto_word_formatting=auto_word_formatting,
+            source_corrections=source_corrections,
         )
         compiled = True
         # Archive privately, then publish with a same-filesystem atomic rename.

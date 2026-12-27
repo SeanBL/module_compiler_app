@@ -143,16 +143,18 @@ def build_module():
         temp_path.mkdir()
         zip_path = temp_path / "upload.zip"
         uploaded_file.save(zip_path)
+        extracted = temp_path / 'package'
+        extracted.mkdir()
         with zipfile.ZipFile(zip_path, "r") as archive:
-            archive.extractall(temp_path)
-        docx_files = list(temp_path.rglob("*.docx"))
+            archive.extractall(extracted)
+        docx_files = list(extracted.rglob("*.docx"))
         if len(docx_files) != 1:
             raise RuntimeError("No .docx file found in ZIP." if not docx_files else
                                "Multiple .docx files found. Please include only one.")
         docx_path = docx_files[0]
-        assets_dir, _ = inject_assets(temp_path)
-        resource_dirs = [p for p in temp_path.rglob("resources") if p.is_dir()]
-        resources_dir = resource_dirs[0] if resource_dirs else temp_path / "resources"
+        assets_dir, _ = inject_assets(extracted)
+        resource_dirs = [p for p in extracted.rglob("resources") if p.is_dir()]
+        resources_dir = resource_dirs[0] if resource_dirs else extracted / "resources"
         # Support both resources/<module-name>/ and direct resources/ uploads.
         if (resources_dir / docx_path.stem).is_dir():
             resources_dir = resources_dir / docx_path.stem
@@ -302,6 +304,99 @@ def visual_preview(build_id, artifact_id):
         return send_file(path, mimetype='image/png', conditional=True)
     except (OSError, ValueError, RuntimeError):
         abort(404)
+
+
+def selection_build(build_id):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', build_id):
+        abort(404)
+    from module_compiler.visual_matching import safe_path
+    try:
+        return safe_path(BUILD_DIR, BUILD_DIR / build_id)
+    except (ValueError, OSError, RuntimeError):
+        abort(404)
+
+
+@app.context_processor
+def selection_context():
+    # Expose only opaque offer identifiers, display labels and CSRF capability.
+    def review(build_id):
+        from module_compiler.selection_presentation import selection_view
+        from werkzeug.exceptions import NotFound
+        try:
+            return selection_view(selection_build(build_id), selection_build)
+        except (OSError, ValueError, KeyError, NotFound):
+            return None
+    return dict(selection_review=review)
+
+
+@app.route('/corrections/<build_id>', methods=['GET'])
+def review_corrections(build_id):
+    build = selection_build(build_id)
+    data = load_report(build)
+    if data is None:
+        abort(404)
+    return render_template('index.html', build_id=build_id, diagnostic_report=data,
+        build_success=(build / 'module_output.zip').is_file(),
+        build_failed=not (build / 'module_output.zip').is_file(),
+        annotated_available=any(build.glob('*_ANNOTATED.docx')))
+
+
+@app.route('/corrections/<build_id>/<action>', methods=['POST'])
+def update_corrections(build_id, action):
+    from module_compiler.image_selections import read_json, write_json, locked, confirm, prepare, validate_input, carry_confirmations
+    import secrets
+    from urllib.parse import urlsplit
+    build = selection_build(build_id)
+    if action not in {'confirm', 'remove', 'recompile', 'refresh'}:
+        abort(404)
+    if request.host.split(':')[0] not in {'localhost', '127.0.0.1', '[::1]'}:
+        abort(403)
+    if request.headers.get('Origin') and urlsplit(request.headers['Origin']).netloc != request.host:
+        abort(403)
+    try:
+        with locked(build):
+            state = read_json(build, 'image_selections.json')
+            if not secrets.compare_digest(request.form.get('csrf', ''), state['csrf']):
+                abort(403)
+            revision = int(request.form['revision'])
+            attempt_key = ('refresh:' if action == 'refresh' else '') + str(revision)
+            if action in {'recompile', 'refresh'} and attempt_key in state['attempts']:
+                return redirect(url_for('review_corrections', build_id=state['attempts'][attempt_key]))
+            if revision != state['revision']:
+                return 'Selection changed in another request. Reload and review the current corrections.', 409
+            if action == 'confirm':
+                confirm(build, state, request.form['slot'], request.form['candidate'])
+            elif action == 'remove':
+                state['confirmed'].pop(request.form['slot'])
+            else:
+                if not state['confirmed'] and action != 'refresh':
+                    return 'Confirm an eligible image before recompiling.', 400
+                target = create_build(BUILD_DIR)
+                if action == 'refresh':
+                    context, corrections = validate_input(build, state), {}
+                else:
+                    context, corrections = prepare(build, target, state)
+                state['attempts'][attempt_key] = target.name
+                state['revision'] += 1
+                write_json(build, 'image_selections.json', state)
+                try:
+                    run_compiler_pipeline(build / context['document'], BUILD_DIR, build_id=target.name,
+                        build_dir=target, assets_dir=build / 'work/input/assets', resources_dir=build / 'work/input/resources',
+                        shared_assets_dir=Path(context['shared']) if context['shared'] else None,
+                        shared_settings_error=context['settings_error'], auto_word_formatting=context['formatting'],
+                        source_corrections=corrections)
+                except Exception:
+                    record_failure(target, 'user-confirmed recompilation')
+                if action == 'refresh':
+                    carry_confirmations(build, target, state)
+                return redirect(url_for('review_corrections', build_id=target.name))
+            state['revision'] += 1
+            write_json(build, 'image_selections.json', state)
+        return redirect(url_for('review_corrections', build_id=build_id))
+    except FileExistsError:
+        return 'Another correction request is in progress. Reload after it completes.', 409
+    except (OSError, ValueError, KeyError) as error:
+        return 'Correction rejected. The input, candidate or request could not be verified. Reload or create a fresh build to refresh evidence.', 409
 
 
 @app.route('/diagnostics/<build_id>')

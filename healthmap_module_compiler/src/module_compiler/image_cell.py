@@ -13,6 +13,10 @@ def interpret_image_cell(cell, capture, slide, normalize):
     report = CURRENT.get()
     if report is None or not hasattr(report, 'asset_index'):
         return None  # Preserve standalone extraction without filesystem context.
+    from .image_selections import apply_cell
+    confirmed = apply_cell(cell, capture, slide, report)
+    if confirmed is not None:
+        return confirmed
     paragraphs = [(p, normalize(p.text)) for p in cell.paragraphs]
     entries = [(p, text) for p, text in paragraphs if text]
     def origin(p):
