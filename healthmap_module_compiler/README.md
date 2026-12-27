@@ -72,3 +72,39 @@ When the option is disabled, existing command handling is unchanged. Malformed
 or unmatched formatting markers are preserved without adding automatic inline
 formatting to that paragraph; direct centering is still applied. Unsupported
 Word content falls back to its existing extracted text rather than dropping it.
+
+## Private visual matching evaluation (MC3.3A)
+
+Visual matching is an explicit local evaluation command. It has no connection
+to filename resolution or compilation decisions. With `src` on `PYTHONPATH`:
+
+```powershell
+python -m module_compiler.visual_matching --source-build EXISTING_BUILD --uploaded UPLOADED_ASSETS --shared ENABLED_LIBRARY --evaluations-root PRIVATE_EVALUATIONS
+```
+
+The source build must contain the MC3.2 `source_map.json` thumbnail inventory
+and its `work/thumbnails/*.bin` artifacts. Omit `--shared` to disable library
+evaluation. The command reads these inputs and creates a fresh owned workspace
+under `PRIVATE_EVALUATIONS`; that root must be outside the source inputs and
+package trees. No personal library settings are read or changed.
+
+Results are in `<evaluation-id>/work/visual-matching/results.json`. Content
+results retain candidate sources/relative folders, comparison methods, distances,
+rejection reasons and competitors. Occurrences retain original Word locations,
+authored references and independent association/runtime safeguards. Repeated
+content shares one result. Binary and decoded-pixel identity are distinct;
+perceptual matching combines hashes, color, aspect, alpha and local differences.
+Distances are not probabilities. A strong perceptual candidate can still differ
+in small medical details and is suitable only as a suggestion. All results are
+advisory; automatic recovery eligibility is always false in MC3.3A.
+
+Evaluation uses only Pillow and the standard library. It bounds individual
+files to 32 MiB, static raster decoding to 8 million pixels, candidates to
+20,000, comparison rows to 250,000 and verification samples to a 32 MiB LRU.
+Animated, vector, ICC-profiled and ambiguous/high precision color images are
+not decoded for matching. Crops, transforms, Word effects and fallback choices
+are not rendered. Exact pixels require equal EXIF-oriented dimensions and all
+8-bit RGBA samples, including hidden RGB under transparency, without resizing
+or color management. Incomplete evaluations and unavailable files retain their
+reasons. A session represents observed input snapshots; rebuild/re-evaluate
+after input changes. Evaluation artifacts are never runtime package inputs.
