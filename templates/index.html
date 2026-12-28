@@ -53,7 +53,7 @@
         {% endif %}
         {% if view["items"] %}
         {% set guided = blocker_guidance(build_id) %}
-        {% if view.word_first %}<p class="message warning">Correct the document errors first. Uploading a revised module package requires image selections to be confirmed again.</p>{% endif %}
+        {% if view.word_first %}<p class="message warning">Correct the document errors first.</p>{% endif %}
         <div class="diagnostic-documents">
           {% if annotated_available and view.meaningful_annotations %}
           <p class="note">In Word, use Review &rarr; Comments to locate issues.</p>
@@ -86,7 +86,7 @@
           {% else %}
           <p>The shared library is disabled for this build. Refresh suggestions cannot discover shared-library additions while it is disabled. To use it, enable the library and upload the module again.</p>
           {% endif %}
-          <p>If the asset must be added to the uploaded package, update the source assets folder, recreate the ZIP and upload it again. Selections do not automatically transfer to a new upload. Complete changes requiring a revised ZIP before confirming numerous images.</p>
+          <p>If the asset must be added to the uploaded package, update the source assets folder, recreate the ZIP and upload it again. A revised source export preserves confirmed image corrections. Ordinary new uploads do not automatically inherit pending confirmations.</p>
         </details>
         {% endif %}
         <div id="diagnostic-list" data-build-id="{{ build_id }}">

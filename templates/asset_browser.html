@@ -15,7 +15,7 @@
 <details><summary>Asset correction help</summary>
 <p>Visual similarity does not establish visual or medical identity or prove an asset is absent.</p>
 {% if shared_enabled %}<p>Add missing assets to this build's enabled shared library, then refresh. Eligible unchanged confirmations are retained.</p>{% else %}<p>This build has no enabled shared library. Enable the library and upload again to use it.</p>{% endif %}
-<p>For uploaded assets, update the source assets folder, recreate the ZIP and upload again. Selections do not automatically transfer to revised uploads.</p>
+<p>For uploaded assets, update the source assets folder, recreate the ZIP and upload again. A revised source export preserves confirmed image corrections; ordinary new uploads do not inherit pending confirmations.</p>
 <form method="post" action="{{ url_for('update_corrections', build_id=build_id, action='refresh') }}"><input type="hidden" name="csrf" value="{{ state.csrf }}"><input type="hidden" name="revision" value="{{ state.revision }}"><button class="secondary-btn">Refresh suggestions</button></form></details>
 <div class="browser-layout"><div id="asset-gallery" tabindex="0" aria-label="Scrollable asset library"><div id="asset-space"></div></div>
 <aside id="asset-inspection"><h2>Selected candidate</h2><p id="asset-selected">Choose an image to inspect.</p><img id="asset-large" alt="Inspected candidate" hidden>

@@ -89,11 +89,17 @@ class NavigationTests(unittest.TestCase):
             response=c.post('confirm',slot=slot,candidate=candidate)
             self.assertEqual(urlsplit(response.location).fragment,targets[ordered[index+1]])
         html=c.client.get('/corrections/origin').get_data(as_text=True)
-        self.assertIn('Correct the document errors first. Uploading a revised module package requires image selections to be confirmed again.',html)
+        self.assertIn('Correct the document errors first.',html)
         self.assertLess(html.index('Unrecognized structural label'),html.index('Use this image'))
         self.assertIn('id="diagnostic-group-0" class="diagnostic-group" open',html)
         self.assertIn('id="diagnostic-group-2" class="diagnostic-group" >',html)
         self.assertIn('Review image corrections</strong> <span>(50)</span>',html)
+        import json,re
+        serialized=json.loads(re.search(r'id="blocker-navigation">(.*?)</script>',html).group(1))
+        expected=[target['id'] for target in guidance(data,c.state())['targets']]
+        self.assertEqual(serialized,expected)
+        self.assertEqual(len(serialized),46)  # One manual + 45 images, including closed cards.
+        self.assertFalse(set(targets[s] for s in ordered[:5]) & set(serialized))
         self.assertEqual(len(c.state()['confirmed']),5)
         self.assertEqual(read_json(c.root,'diagnostics.json'),before)
         self.assertNotIn('Ready to recompile.',html)

@@ -95,7 +95,7 @@ class SelectionPresentationTests(unittest.TestCase):
         self.assertEqual(view['other'],1)
         html=c.client.get('/corrections/origin').get_data(as_text=True)
         self.assertIn('1 other blocking error',html)
-        self.assertIn('All image selections are confirmed. Correct the remaining document error in Word',html)
+        self.assertIn('Download the revised source package, fix the remaining errors in Word',html)
         self.assertNotIn('Some image issues may require manual Word correction.',html)
         self.assertIn(view['offers'][0]['header'] + ' \u00b7 ' + view['offers'][0]['role_label'],html)
         self.assertNotIn(' ? Panel image',html)
@@ -103,7 +103,7 @@ class SelectionPresentationTests(unittest.TestCase):
         report['errors']+=1
         write_json(c.root,'diagnostics.json',report)
         plural=c.client.get('/corrections/origin').get_data(as_text=True)
-        self.assertIn('Correct the remaining document errors in Word',plural)
+        self.assertIn('Your confirmed image corrections are preserved.',plural)
         self.assertNotIn('Ready to recompile.',html)
         self.assertIn('class="secondary-btn">Recompile Module',html)
         self.assertIn('class="secondary-btn">Refresh suggestions',html)

@@ -101,7 +101,7 @@ class PriorityTests(unittest.TestCase):
             self.assertNotIn('The original Word document remains unchanged.',html)
             self.assertNotIn('Refresh suggestions if the available assets have changed.',html)
             self.assertIn('recreate the ZIP and upload it again',html)
-            self.assertIn('Selections do not automatically transfer to a new upload',html)
+            self.assertIn('Ordinary new uploads do not automatically inherit pending confirmations',html)
             self.assertIn('do not establish that the correct asset is absent',html)
             self.assertEqual('asset belongs in the enabled shared library' in html, enabled and not error)
             self.assertEqual('shared library is disabled' in html,not enabled)

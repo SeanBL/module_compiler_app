@@ -55,17 +55,10 @@
       if (context) { openParents(context); context.insertAdjacentElement('afterend', feedback); }
     }
     var initial = feedback ? feedback.id : hashTarget() || (saved && saved.target);
-    if (initial) {
-      // Wait for owned preview dimensions once, avoiding repeated image-load jumps.
-      var images = Array.from(list.querySelectorAll('img'));
-      Promise.all(images.map(function (image) {
-        if (image.complete) return Promise.resolve();
-        return new Promise(function (resolve) {
-          image.addEventListener('load', resolve, {once: true});
-          image.addEventListener('error', resolve, {once: true});
-        });
-      })).then(function () { navigate(initial); });
-    }
+    // Resolve the heading now. Waiting for images in closed details can defer
+    // restoration until after the operator has already advanced to another issue.
+    // Images inside the destination sit below its heading and need not gate focus.
+    if (initial) navigate(initial);
     window.addEventListener('hashchange', function () {
       var target = hashTarget();
       if (target) navigate(target);

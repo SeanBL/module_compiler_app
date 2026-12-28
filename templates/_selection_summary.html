@@ -1,5 +1,16 @@
 {% from '_selection_controls.html' import fields with context %}
 {% if review and (review.offers or review.mode == 'applied' or view.asset_workflow) %}
+{% set export = source_export(build_id) %}
+{% set word_edits = view.groups|selectattr('priority', 'equalto', 0)|list %}
+{% set package_edits = namespace(needed=false) %}
+{% for item in view["items"] if item.priority == 1 and item.diagnostic.code in ['ASSET_NOT_FOUND', 'ASSET_AMBIGUOUS', 'ASSET_OUTPUT_COLLISION', 'ASSET_DUPLICATE_STEM', 'IMAGE_REFERENCE_MISSING'] %}{% set package_edits.needed = true %}{% endfor %}
+{% set export_primary = export and not build_success and not guided.ready and (word_edits or package_edits.needed) %}
+{% macro export_button() %}
+{% if export %}<form method="post" action="{{ url_for('create_source_export', build_id=build_id) }}">
+<input type="hidden" name="csrf" value="{{ export.csrf }}"><input type="hidden" name="revision" value="{{ export.revision }}">
+<button class="{{ 'primary-btn' if export_primary else 'secondary-btn' }}">Download Revised Source Package</button>
+<p class="note">{{ 'Not a distributable module.' if export_primary else 'Save confirmed image corrections for further editing. Not a distributable module.' }}</p></form>{% endif %}
+{% endmacro %}
 <section id="correction-review" tabindex="-1" class="correction-review" aria-label="Image correction review">
   {% if review.mode == 'applied' %}
     <h3>Image corrections applied.</h3>
@@ -9,7 +20,8 @@
   {% else %}
     <h3>{{ 'Recompilation failed.' if review.mode == 'failed' else 'Ready to recompile.' if guided.ready else 'Source-build selections' if review.mode == 'source_review' else 'Other blocking issues remain.' if review.other else 'Image selections required.' }}</h3>
     <div class="correction-counts"><span>{{ review.count }} image selection{{ '' if review.count == 1 else 's' }} confirmed</span><span>{{ review.remaining }} remaining image issue{{ '' if review.remaining == 1 else 's' }}</span><span>{{ review.other }} other blocking error{{ '' if review.other == 1 else 's' }}</span></div>
-    {% if review.mode == 'failed' %}<p>No valid ZIP was published for this attempt. Confirmations are retained for another attempt; review the remaining diagnostics below.</p>
+    {% if export_primary %}<p>{% if word_edits %}Download the revised source package, fix the remaining errors in Word, and upload it again. Your confirmed image corrections are preserved.{% else %}Download the revised source package, update its asset folder, and upload it again. Your confirmed image corrections are preserved; remaining asset issues still need correction.{% endif %}</p>
+    {% elif review.mode == 'failed' %}<p>No valid ZIP was published for this attempt. Confirmations are retained for another attempt; review the remaining diagnostics below.</p>
     {% elif guided.ready %}<p>Selections are pending. Recompilation must still pass validation and packaging; additional issues may be found.</p>
     {% elif review.count and not review.remaining and review.other %}<p>All image selections are confirmed. {% if view.groups and view.groups[0].priority == 0 and not view.groups|selectattr('priority', 'equalto', 1)|list %}Correct the remaining document {{ 'error' if review.other == 1 else 'errors' }} in Word{% else %}Resolve the remaining blockers{% endif %} before the module can be successfully compiled.</p>
     {% else %}<p>{% if view.groups and view.groups[0].priority < 2 %}Resolve the blockers above before recompiling.{% else %}Confirm the correct images, then recompile.{% endif %}</p>{% endif %}
@@ -17,9 +29,11 @@
     {% if review.count %}<details class="selection-review"><summary>Review {{ review.count }} confirmed image selection{{ '' if review.count == 1 else 's' }}</summary>
     <ul class="selection-review-list">{% for offer in review.offers if offer.selected %}<li><span>{{ offer.selected_name }} · {{ offer.header }} · {{ offer.role_label }} · Word table {{ offer.location.table + 1 }}, row {{ offer.location.row + 1 }}</span><a class="secondary-btn" href="{{ url_for('review_corrections', build_id=review.build_id, _anchor=offer.navigation_id) }}">Change selection</a><form method="post" action="{{ url_for('update_corrections', build_id=review.build_id, action='remove') }}">{{ fields(review, offer.id) }}<button type="submit" class="secondary-btn removal-btn">Remove selection</button></form></li>{% endfor %}</ul></details>{% endif %}
     <div class="button-row">
+      {% if export_primary %}{{ export_button() }}{% endif %}
       {% if review.count %}<form method="post" data-recompile action="{{ url_for('update_corrections', build_id=review.build_id, action='recompile') }}">{{ fields(review) }}<button id="recompile-module" type="submit" class="{{ 'primary-btn' if guided.ready else 'secondary-btn' }}">Recompile Module</button><span role="status" data-recompile-status></span></form>{% endif %}
       <form method="post" data-recompile action="{{ url_for('update_corrections', build_id=review.build_id, action='refresh') }}">{{ fields(review) }}<button type="submit" class="secondary-btn">Refresh suggestions</button><span role="status" data-recompile-status></span></form>
     </div>
   {% endif %}
+{% if not export_primary %}{{ export_button() }}{% endif %}
 </section>
 {% endif %}

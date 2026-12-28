@@ -339,7 +339,14 @@ def selection_context():
             return guidance(data or {},state,skip_confirmed=not attempt)
         except (OSError,ValueError,KeyError,NotFound):
             return guidance(load_report(BUILD_DIR/build_id) or {})
-    return dict(selection_review=review, blocker_guidance=blockers)
+    def source_export(build_id):
+        from module_compiler.source_export import access
+        from werkzeug.exceptions import NotFound
+        try:
+            return access(selection_build(build_id))
+        except (OSError, ValueError, KeyError, NotFound):
+            return None
+    return dict(selection_review=review, blocker_guidance=blockers, source_export=source_export)
 
 
 @app.route('/corrections/<build_id>', methods=['GET'])
@@ -455,6 +462,50 @@ def download_diagnostics(build_id):
     from flask import Response
     return Response(report_text(data), mimetype='text/plain',
                     headers={'Content-Disposition': 'attachment; filename="diagnostics.txt"'})
+
+
+@app.post('/source-export/<build_id>')
+def create_source_export(build_id):
+    from module_compiler.source_export import access, export
+    from werkzeug.exceptions import HTTPException
+    from module_compiler.image_selections import locked
+    build = selection_build(build_id)
+    try:
+        with locked(build):
+            permission = access(build)
+            if not permission:
+                abort(409)
+            browser_guard(permission)
+            identity = export(build, selection_build)
+        return redirect(url_for('download_source_export', build_id=build_id, export_id=identity))
+    except HTTPException:
+        raise
+    except Exception as error:
+        record_failure(build, 'revised source export')
+        flash('Source export failed: ' + (str(error) if isinstance(error, ValueError) else
+              'The source or snapshot could not be verified. Review the inputs and try again.'), 'error')
+        return redirect(url_for('review_corrections', build_id=build_id, _anchor='correction-review'))
+
+
+@app.get('/source-export/<build_id>/<export_id>')
+def download_source_export(build_id, export_id):
+    from hashlib import sha256
+    from module_compiler.image_selections import read_json
+    from module_compiler.visual_matching import read_local, safe_path
+    browser_guard()
+    build = selection_build(build_id)
+    if not re.fullmatch(r'[a-f0-9]{32}', export_id):
+        abort(404)
+    try:
+        directory = safe_path(build, build/'source_exports'/export_id)
+        record = read_json(directory, 'record.json')
+        path = safe_path(build, directory/'revised_source.zip')
+        if record['origin'] != build_id or sha256(read_local(build, path, 512*1024*1024)).hexdigest() != record['zip_hash']:
+            abort(404)
+        from module_compiler.source_export import download_filename
+        return send_file(path, as_attachment=True, download_name=download_filename((load_report(build) or {}).get('module')), mimetype='application/zip')
+    except (OSError, ValueError, KeyError):
+        abort(404)
 
 
 BROWSER_LOCK = threading.RLock()

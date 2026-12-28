@@ -213,3 +213,28 @@ Changed or missing asset bytes invalidate stale consent. Refresh can retain a
 browsed confirmation only after rediscovery and renewed byte-identity checks in
 the refreshed build. Library settings are those retained with the build.
 No asset upload, package export, global index or additional dependency is added.
+
+
+## Revised source packages (MC3.3C.3)
+
+Download Revised Source Package saves explicitly confirmed image filename
+corrections for further Word editing. It is available in source-build image
+review even while unrelated errors block compilation, and in successful
+corrected children using their immutable applied selections. This is not a
+distributable module; ordinary compilation and publication checks still apply.
+
+The separate ZIP retains the original source layout/assets/resources and adds
+only selected original-format image snapshots. The revised DOCX changes only
+verified image-cell filename text, preserving embedded images, author comments
+and other DOCX parts. Safe split text runs and thumbnail-only filename insertion
+are supported. Complex fields/hyperlinks/tracked content or unverifiable source
+roles fail conservatively. Conflicting asset names receive deterministic names
+where normal resolution can be verified; unrelated references cannot be silently
+redirected. Other Word errors and automatic recovery suggestions are not applied.
+
+Edit the revised Word copy, rebuild its source ZIP, and upload normally. Included
+confirmed image assets resolve without previous selection state. Unselected
+shared-library references retain their existing dependency. Export artifacts and
+audit records stay private to the owning build; original inputs and runtime ZIPs
+are not overwritten. A child's export still requires the retained originating
+source provenance and archive when those were used by the original upload.
