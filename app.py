@@ -1,5 +1,10 @@
 from __future__ import annotations
 import sys
+# Diagnostic printing must not abort builds on Windows consoles or redirected
+# streams whose encoding cannot represent authored text or diagnostic symbols.
+for _console in (sys.stdout, sys.stderr):
+    if hasattr(_console, 'reconfigure'):
+        _console.reconfigure(errors='backslashreplace')
 from pathlib import Path
 from flask import (
     Flask,
