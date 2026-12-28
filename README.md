@@ -38,6 +38,39 @@ interface. Active operations, pending corrections, required build dependencies a
 workspaces remain protected. Compilation success or downloading does not mark a workspace
 finished. Do not manually remove control files while compiler instances are running.
 
+## Build Windows Executable (Git Bash)
+
+Run these commands from the repository root in **Git Bash**. Install 64-bit
+CPython 3.11 with the Windows `py` launcher first. Create a dedicated build
+environment once; these commands do not use the old `venv`:
+
+```bash
+py -3.11 -m venv .env
+./.env/Scripts/python.exe -m pip install -r requirements-build.txt
+```
+
+`requirements-build.txt` includes the runtime dependencies from `requirements.txt`.
+Rerun the installation command if the pinned requirements change. Activation is
+unnecessary because the commands explicitly use the build environment's Python.
+
+Build the latest executable with this single copy-and-paste command:
+
+```bash
+./.env/Scripts/python.exe -m PyInstaller --noconfirm --distpath dist/latest --workpath build/latest packaging/healthmap.spec
+```
+
+Output: **`dist/latest/app.exe`**, relative to the repository root. Subsequent
+builds replace this latest-build output; keep accepted stable executables separately.
+The source-controlled spec supplies the executable name, resource mappings and imports.
+
+Before a future release, edit `COMPILER_VERSION` in
+`healthmap_module_compiler/src/module_compiler/version.py` to the intended version,
+update the release notes, then build. This value supplies startup and generated module
+metadata; changing a filename alone does not change the compiler version.
+
+See [Windows packaging](packaging/README.md) for isolated release-candidate builds
+and deployment checks.
+
 ## Run and deploy
 
 Windows users can launch the prepared executable and open `http://127.0.0.1:5000/`.
