@@ -13,7 +13,8 @@ into **runtime JSON** used to generate offline HTML/CSS/JS learning modules for 
 
 ## Status
 
-Early scaffold.
+Integrated compiler release 1.2.0. See the [application README](../README.md) and
+[release notes](../RELEASE_NOTES.md) for deployment and accepted limitations.
 
 ## Optional Word formatting
 

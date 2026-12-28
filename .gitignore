@@ -25,6 +25,7 @@ work/temp/
 dist/
 build/
 *.spec
+!/packaging/healthmap.spec
 
 # Logs
 *.log

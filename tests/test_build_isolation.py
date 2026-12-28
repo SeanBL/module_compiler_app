@@ -77,7 +77,8 @@ class BuildIsolationTests(unittest.TestCase):
             self.assertIn("assets/resources/handout.pdf", names)
             self.assertNotIn("assets/unused.svg", names)
             module = json.loads(archive.read("module.json"))
-            self.assertEqual(module["version"], "1.1.0")
+            from module_compiler.version import COMPILER_VERSION
+            self.assertEqual(module["version"], COMPILER_VERSION)
             self.assertEqual(module["slides"][0]["image"], "picture.webp")
             self.assertEqual(module["resources"], [{"title": "handout", "file": "handout.pdf"}])
         template = ROOT / "healthmap_module_compiler/src/module_compiler/stage3/templates/runtime_core.js"

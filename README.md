@@ -1,80 +1,57 @@
-Use this command to run the app:
+# HealthMAP Module Compiler 1.2.0
+
+Convert approved Word source packages into self-contained HealthMAP learning modules.
+
+## Practical workflow
+
+1. Upload the source ZIP containing one Word document, its assets and optional resources.
+   Each attempt has an isolated workspace. Compilation publishes a downloadable module
+   only after validation and packaging succeed; failed attempts preserve previous builds.
+2. Review structured diagnostics. Download the annotated Word document for source-level
+   corrections. Guided navigation visits outstanding document, asset/package and image
+   blockers, including collapsed cards, in priority order.
+3. Use conservative structural/exact image recovery where verified. Perceptual image
+   suggestions are advisory and require operator confirmation. Search and filter the
+   virtualized asset browser to inspect and select other eligible images. Saved selections
+   await recompilation; independent blockers still prevent publication. Unsupported or
+   uncertain roles and complex Word content may require manual Word editing.
+4. Recompile confirmed corrections into a separate build. To continue editing in Word,
+   export a revised source ZIP, including selected assets, even while document errors block
+   compilation. Files beginning `REVISED_SOURCE_NOT_FOR_RELEASE` are authoring packages,
+   **not distributable modules**. Upload the corrected source package to compile again.
+
+Shared Asset Library settings accept an absolute local directory path. Enable and save
+it to resolve assets from both uploaded files and the library. Exact uploaded filenames
+have precedence; ambiguous matches block compilation. Each build verifies selected files
+and keeps private snapshots. Originals and shared assets remain unchanged. Settings persist
+per user in `%APPDATA%/WiRED/ModuleCompiler/settings.json` on Windows, independently of
+where the executable is installed. CLI compilation uses an explicit `--shared-assets-dir`
+option rather than saved UI settings.
+
+## Temporary working storage
+
+The compiler is **not a module repository**. Save original source packages, revised
+source packages and completed modules externally. Internal files support previews,
+diagnostics, corrections and source export. Seven days is the default **cleanup eligibility
+threshold**, not automatic deletion. Review and explicitly confirm cleanup in the storage
+interface. Active operations, pending corrections, required build dependencies and uncertain
+workspaces remain protected. Compilation success or downloading does not mark a workspace
+finished. Do not manually remove control files while compiler instances are running.
+
+## Run and deploy
+
+Windows users can launch the prepared executable and open `http://127.0.0.1:5000/`.
+Only one compiler should use that port. Frozen working files are stored beneath the system
+temporary directory in `module_compiler_runtime`; never store external originals there.
+Video processing requires `ffmpeg.exe` on PATH; FFmpeg is not bundled. FFprobe can be used
+for deployment checks. Existing codecs and video roles are unchanged.
+
+For source use, install Python 3.11 and the pinned runtime dependencies, then run:
+
+```powershell
+python -m pip install -r requirements.txt
 python app.py
+```
 
-
-Use this command to build the EXE:
-
-python -m PyInstaller --onefile \
---hidden-import=module_compiler \
---hidden-import=docx \
---hidden-import=pydantic \
---hidden-import=PIL \
---collect-all pydantic \
---collect-all PIL \
---add-data "templates;templates" \
---add-data "static;static" \
---add-data "healthmap_module_compiler;healthmap_module_compiler" \
---add-data "healthmap_module_compiler/src/module_compiler;module_compiler" \
-app.py
-# Shared Asset Library (MC2.2)
-
-Open **Shared Asset Library settings** in the compiler, paste an absolute local
-folder path without surrounding quotes, enable the library if desired, and save.
-The browser-based application uses a path input rather than a native folder picker.
-Spaces, Unicode characters, and nested directories are supported. You can change
-the path or disable the library at any time. An enabled path must be an existing,
-readable directory; an unavailable saved directory is reported when the page loads.
-
-When enabled, each build indexes supported media recursively within the library.
-Directory links/junctions and file links are skipped. Only selected media are copied
-into build-owned staging and processed by the existing media pipeline. The shared
-library and original document remain unchanged. Runtime packages are self-contained;
-PDF/resources continue to come from the uploaded package.
-
-Exact filenames (case-insensitive), then exact extensionless stems take precedence
-before legacy normalized stems. Equivalent exact uploaded matches take priority over
-shared matches. Competing files in a tier block compilation, with candidate names
-and source comments; rename files or use a unique filename with extension. Unlike
-the legacy resolver, ambiguous normalized stems never silently pick a winner.
-Normalized output collisions also block publication. A missing library warns when
-the uploaded assets suffice; unresolved required assets block compilation.
-
-The assets folder may be omitted or empty when all media come from the library.
-Each build captures settings at upload start, indexes once, and stages only selected
-shared media. Later builds discover library changes. Asset counts deduplicate repeated
-references and aliases selecting the same candidate. Build-private
-`asset_selections.json` records actual source selections and local paths, never included
-in distributable modules. CLI callers may opt in with `--shared-assets-dir PATH`;
-without that argument, CLI behavior remains independent of saved UI settings.
-
-Settings persist as UTF-8 JSON in the per-user configuration directory:
-`%APPDATA%\WiRED\ModuleCompiler\settings.json` on Windows (falling back to
-`~/AppData/Roaming`), `~/Library/Application Support/WiRED/ModuleCompiler/settings.json`
-on macOS, and `$XDG_CONFIG_HOME/WiRED/ModuleCompiler/settings.json` on Linux
-(falling back to `~/.config`). Development and frozen builds use the same location,
-independent of the repository, executable extraction directory, and build outputs.
-Missing settings default to disabled. Invalid or unreadable settings produce a
-disabled state with feedback. Saves use a temporary sibling file and atomic
-replacement so a failed write leaves previous saved settings intact. Settings are
-not included in module packages.
-
-## Image-cell recovery and filename suggestions (MC3.1)
-
-During compilation, image paragraphs are checked against the same build-local asset
-index used for hybrid resolution. Empty paragraphs remain ignored. With exactly one
-unambiguous reference, isolated punctuation or a single unresolved letter may be
-ignored with a warning and a comment on the original stray paragraph. A valid
-single-letter filename is never discarded. When the first meaningful reference resolves uniquely, trailing plain text with
-no asset match, ambiguity, explicit filename/path/command syntax, or plausible
-filename suggestion retains legacy first-reference behavior with an unused-text
-warning. This is a conservative compatibility heuristic, not a claim that the text
-was accidental. Meaningful preceding text, competing references, and uncertain
-filename or command content still block compilation for clarification. Existing separate image rows,
-slide commands, and runtime contracts remain unchanged. Standalone structural
-extraction without a build asset index retains its existing behavior.
-
-Unresolved filenames may receive up to three deterministic local similarity
-suggestions, labeled with source and shared relative folder. Short references and
-weak similarities are suppressed. Suggestions never substitute files automatically.
-Original cell paragraphs and recovery diagnostics remain in build-private records;
-original documents, embedded thumbnails, and source assets are not modified.
+See [Windows packaging](packaging/README.md) for the reproducible one-file build recipe
+and [1.2.0 release notes](RELEASE_NOTES.md) for validation and deployment limitations.
