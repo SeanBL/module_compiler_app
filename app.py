@@ -431,6 +431,13 @@ def update_corrections(build_id, action):
             if action == 'confirm':
                 from module_compiler.blocker_navigation import after_confirmation
                 navigation = after_confirmation(load_report(build), state, slot)
+                if request.form.get('confirmation_origin') == 'browser':
+                    # Return to the containing diagnostic heading, not its nested source label.
+                    item = next((item for item in present_report(load_report(build), correction_state=state)['items']
+                                 if slot in item['offer_ids']), None)
+                    if item:
+                        return redirect(url_for('review_corrections', build_id=build_id,
+                                                saved=slot, _anchor=item['navigation_id']))
         return redirect(url_for('review_corrections', build_id=build_id, _anchor=navigation))
     except FileExistsError:
         return action_error('Another correction request is in progress. Reload after it completes.')
@@ -448,6 +455,89 @@ def download_diagnostics(build_id):
     from flask import Response
     return Response(report_text(data), mimetype='text/plain',
                     headers={'Content-Disposition': 'attachment; filename="diagnostics.txt"'})
+
+
+BROWSER_LOCK = threading.RLock()
+
+
+def browser_guard(state=None):
+    from urllib.parse import urlsplit
+    import secrets
+    if request.host.split(':')[0] not in {'localhost', '127.0.0.1', '[::1]'}:
+        abort(403)
+    if request.headers.get('Origin') and urlsplit(request.headers['Origin']).netloc != request.host:
+        abort(403)
+    if state is not None and (not secrets.compare_digest(request.form.get('csrf', ''), state['csrf'])
+                              or request.form.get('revision') != str(state['revision'])):
+        abort(409)
+
+
+@app.get('/assets/<build_id>/<slot>')
+def browse_assets(build_id, slot):
+    from module_compiler.image_selections import read_json, locked
+    from module_compiler.asset_browser import catalogue
+    from module_compiler.selection_presentation import navigation_target
+    from difflib import SequenceMatcher
+    build = selection_build(build_id)
+    browser_guard()
+    try:
+        with locked(build):
+            state = read_json(build, 'image_selections.json')
+            offer = state['offers'][slot]
+            if not offer.get('browser'):
+                abort(404)
+            entries = catalogue(build)
+        evidence = (load_report(build) or {}).get('visual_evidence', {}).get(offer['diagnostic'], {})
+        ranked_candidates = evidence.get('candidates', [])
+        matching = build/'work/visual-matching/results.json'
+        if matching.is_file():
+            raw = json.loads(matching.read_text(encoding='utf-8'))
+            ranked_candidates = raw.get('content_results', {}).get(evidence.get('thumbnail'), {}).get('candidates', ranked_candidates)
+        ranks = {(c['source'],c['relative_path']): n for n,c in enumerate(ranked_candidates)}
+        public = [dict(id=k, **{f:e[f] for f in ('source','filename','relative_path','folder','supported')},
+                       visual=ranks.get((e['source'],e['relative_path']), 1000000),
+                       name_score=SequenceMatcher(None,(offer['reference'] or '').casefold(),e['filename'].casefold()).ratio())
+                  for k,e in entries.items()]
+        return render_template('asset_browser.html', build_id=build_id, slot=slot, offer=offer,
+                               state=state, entries=public, ranked=bool(ranks), cancel_target=navigation_target(state, slot),
+                               shared_enabled=bool(read_json(build, 'selection_context.json')['shared']))
+    except (OSError,ValueError,KeyError):
+        abort(404)
+
+
+@app.post('/assets/<build_id>/<slot>/inspect/<entry_id>')
+def inspect_asset(build_id, slot, entry_id):
+    from module_compiler.image_selections import read_json, locked
+    from module_compiler.asset_browser import catalogue, inspect
+    build = selection_build(build_id)
+    try:
+        if request.form.get('large') != '1':
+            # Scanning previews do not mutate selection state or need its write lock.
+            state = read_json(build, 'image_selections.json')
+            browser_guard(state)
+            candidate, preview = inspect(build, state, slot, catalogue(build)[entry_id], 192)
+            return dict(candidate=candidate, url=url_for('browser_preview', build_id=build_id, preview=preview))
+        with BROWSER_LOCK, locked(build):
+            state = read_json(build, 'image_selections.json')
+            browser_guard(state)
+            candidate, preview = inspect(build, state, slot, catalogue(build)[entry_id],
+                                         768 if request.form.get('large') == '1' else 192)
+        return dict(candidate=candidate, url=url_for('browser_preview', build_id=build_id, preview=preview))
+    except (OSError,ValueError,KeyError):
+        return dict(error='Unavailable, changed or unsupported image. Refresh evidence.'), 409
+
+
+@app.get('/asset-preview/<build_id>/<preview>')
+def browser_preview(build_id, preview):
+    from module_compiler.visual_matching import safe_path
+    browser_guard()
+    build = selection_build(build_id)
+    if not re.fullmatch(r'[a-f0-9]{32}-(192|768)', preview):
+        abort(404)
+    try:
+        return send_file(safe_path(build, build/'work/browser-previews'/(preview+'.png')), mimetype='image/png')
+    except (OSError,ValueError):
+        abort(404)
 
 
 if __name__ == "__main__":

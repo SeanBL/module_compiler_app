@@ -26,12 +26,14 @@ def selection_view(build, resolve):
     offers = []
     for slot, offer in state['offers'].items():
         candidates = [dict(id=key, filename=c['filename'], source=c['source'],
-                           relative_path=c['relative_path'], label=c['label'], preview=c.get('preview'))
+                           relative_path=c['relative_path'], label=c['label'], preview=c.get('preview'), browser_preview=c.get('browser_preview'))
                       for key,c in offer['candidates'].items()]
         selected = state['confirmed'].get(slot)
+        candidates = [c for c in candidates if not c.get('browser_preview')
+                      or (selected and c['id'] == selected['candidate_id'])]
         offers.append(dict(id=slot, header=offer['owner']['header'], reference=offer['reference'],
                            navigation_id=navigation_target(state, slot),
-                           role_label=offer.get('role_label', 'Panel image'),
+                           role_label=offer.get('role_label', 'Panel image'), browser=offer.get('browser', False),
                            diagnostic=offer['diagnostic'], location=offer['origin'], thumbnail=offer['thumbnail'],
                            candidates=candidates, selected=selected,
                            selected_name=next((c['filename'] for c in candidates if selected and c['id'] == selected['candidate_id']), None)))

@@ -212,7 +212,7 @@ def correction_offers(diagnostic, state=None):
     return [(key, offer) for key, offer in offers
             if offer.get('cell_id', offer.get('location', {}).get('cell_id')) in cells
             and diagnostic.get('original') in {offer['reference'], offer['diagnostic']}
-            and offer.get('candidates')]
+            and (offer.get('candidates') or offer.get('browser'))]
 
 
 def diagnostic_priority(diagnostic, state=None):

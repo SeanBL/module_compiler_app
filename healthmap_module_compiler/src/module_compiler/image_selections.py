@@ -182,6 +182,27 @@ def carry_confirmations(build, target, previous):
                     # than silently transferring consent to changed bytes.
                     confirm(target, state, slot, candidate_id)
                     break
+    # Browser candidates may be outside freshly generated visual suggestions.
+    # Re-discover only in the new build's retained roots, inspect current bytes,
+    # then use ordinary confirm if the exact previous identity still survives.
+    for old_slot, selected in previous['confirmed'].items():
+        old_offer = previous['offers'][old_slot]
+        old_candidate = old_offer['candidates'][selected['candidate_id']]
+        for slot, offer in state['offers'].items():
+            if (slot in state['confirmed'] or not offer.get('browser')
+                    or offer['cell_id'] != old_offer['cell_id'] or offer['reference'] != old_offer['reference']):
+                continue
+            from .asset_browser import catalogue, inspect
+            entry = next((e for e in catalogue(target).values()
+                          if e['source'] == old_candidate['source']
+                          and e['relative_path'] == old_candidate['relative_path']), None)
+            if entry:
+                try:
+                    candidate_id, _ = inspect(target, state, slot, entry, 768)
+                    if offer['candidates'][candidate_id]['content_id'] == selected['content_id']:
+                        confirm(target, state, slot, candidate_id)
+                except (OSError, ValueError):
+                    pass  # Unavailable or changed evidence cannot retain consent.
     state['revision'] += 1
     write_json(target, 'image_selections.json', state)
 
@@ -196,7 +217,8 @@ def apply_cell(cell, capture, slide, report):
     refs = [p.text.strip() for p in cell.paragraphs if p.text.strip()]
     images = list(cell._tc.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip'))
     if (slide.slide_type not in {'panel','engage1','engage2'} or physical.row_span != 1 or physical.column_span != 1
-            or refs != ([correction['reference']] if correction['reference'] else []) or len(images) != 1
+            or refs != ([correction['reference']] if correction['reference'] else [])
+            or len(images) != correction.get('drawing_count', 1)
             or slide.provenance.source_slide_id != correction['owner']['source_slide_id']):
         raise ValueError('Confirmed image source association could not be revalidated')
     report.applied_corrections[correction['alias']] = correction

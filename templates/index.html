@@ -105,7 +105,11 @@
               <p><strong>{{ 'Status' if item.visual and item.visual.recovered else 'Problem' }}:</strong> {{ item.problem }}</p>
               {% if item.visual and item.visual.recovered %}<p><strong>Original reference:</strong> {{ item.visual.original }}</p>{% endif %}
               {% if item.excerpt %}<p class="source-excerpt"><strong>Relevant source text:</strong> {{ item.excerpt }}</p>{% endif %}
-              {% if item.correction and not item.visual %}<p><strong>How to fix:</strong> {{ item.correction }}</p>{% endif %}
+              {% if item.correction and not item.visual and not item.offer_ids %}<p><strong>How to fix:</strong> {{ item.correction }}</p>{% endif %}
+              {% if review %}{% for offer in review.offers if offer.id in item.offer_ids %}
+              {% if offer.browser %}<a class="secondary-btn" href="{{ url_for('browse_assets', build_id=review.build_id, slot=offer.id) }}">Browse Assets</a>{% endif %}
+              {% if not item.visual %}{{ comparison(offer, review) }}{% endif %}
+              {% endfor %}{% endif %}
               {% if item.visual %}
               <section class="visual-evidence" aria-label="Visual image comparison">
                 {% if item.visual.candidates|length != 1 %}<p><strong>{{ item.visual.classification }}</strong></p>{% endif %}

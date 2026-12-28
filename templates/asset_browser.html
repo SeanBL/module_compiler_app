@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Browse Assets</title><link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}"></head>
+<body><main class="browser-page">
+<header class="browser-header">
+<div class="browser-heading"><h1>Browse Assets</h1><p>{{ offer.owner.header }} &middot; {{ offer.role_label }} &middot; Word table {{ offer.origin.table + 1 }}, row {{ offer.origin.row + 1 }}</p><p class="note">{{ offer.reference or 'Missing filename' }}</p></div>
+{% if offer.thumbnail %}<figure class="browser-original"><img src="{{ url_for('visual_preview', build_id=build_id, artifact_id=offer.thumbnail) }}" alt="Original Word thumbnail"><figcaption>Original Word thumbnail</figcaption></figure>{% endif %}
+<a class="secondary-btn browser-close" href="{{ url_for('review_corrections', build_id=build_id, _anchor=cancel_target) }}">Close / Cancel</a></header>
+<section class="browser-tools" aria-label="Asset filters">
+<label for="asset-search">Search <input id="asset-search" type="search" placeholder="Filename or folder"></label>
+<label for="asset-source">Source <select id="asset-source"><option value="">All sources</option><option value="uploaded">Uploaded package</option><option value="shared">Shared library</option></select></label>
+<label for="asset-folder">Folder <select id="asset-folder"><option value="">All folders</option></select></label>
+<label for="asset-sort">Sort <select id="asset-sort"><option value="visual" {% if not ranked %}disabled{% endif %}>Visual similarity</option><option value="name" {% if not offer.reference %}disabled{% endif %}>Filename similarity</option><option value="alpha">Filename A–Z</option><option value="folder">Folder / name</option></select></label>
+<label for="asset-size">Thumbnail size <input id="asset-size" type="range" min="120" max="260" value="180" step="20"></label><button id="asset-clear" class="secondary-btn" type="button">Clear filters</button>
+</section>
+<p id="asset-count" role="status"></p><p class="note">Visual ranking is advisory and may be incomplete.</p>
+<details><summary>Asset correction help</summary>
+<p>Visual similarity does not establish visual or medical identity or prove an asset is absent.</p>
+{% if shared_enabled %}<p>Add missing assets to this build's enabled shared library, then refresh. Eligible unchanged confirmations are retained.</p>{% else %}<p>This build has no enabled shared library. Enable the library and upload again to use it.</p>{% endif %}
+<p>For uploaded assets, update the source assets folder, recreate the ZIP and upload again. Selections do not automatically transfer to revised uploads.</p>
+<form method="post" action="{{ url_for('update_corrections', build_id=build_id, action='refresh') }}"><input type="hidden" name="csrf" value="{{ state.csrf }}"><input type="hidden" name="revision" value="{{ state.revision }}"><button class="secondary-btn">Refresh suggestions</button></form></details>
+<div class="browser-layout"><div id="asset-gallery" tabindex="0" aria-label="Scrollable asset library"><div id="asset-space"></div></div>
+<aside id="asset-inspection"><h2>Selected candidate</h2><p id="asset-selected">Choose an image to inspect.</p><img id="asset-large" alt="Inspected candidate" hidden>
+<form method="post" action="{{ url_for('update_corrections', build_id=build_id, action='confirm') }}">
+<input type="hidden" name="csrf" value="{{ state.csrf }}"><input type="hidden" name="revision" value="{{ state.revision }}"><input type="hidden" name="slot" value="{{ slot }}"><input type="hidden" name="confirmation_origin" value="browser"><input id="asset-candidate" type="hidden" name="candidate"><button id="asset-use" class="primary-btn" disabled>Use this image</button></form></aside></div>
+<script id="asset-data" type="application/json">{{ entries|tojson }}</script>
+<script id="asset-context" type="application/json">{{ dict(csrf=state.csrf, revision=state.revision, inspect=url_for('inspect_asset', build_id=build_id, slot=slot, entry_id='ENTRY'), ranked=ranked, reference=offer.reference)|tojson }}</script>
+<script src="{{ url_for('static', filename='asset_browser.js') }}"></script></main></body></html>

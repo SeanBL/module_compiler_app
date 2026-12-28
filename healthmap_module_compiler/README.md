@@ -191,3 +191,25 @@ filenames and accepted trailing-text warnings retain existing behavior.
 The extension does not change automatic exact recovery, perceptual thresholds,
 runtime JavaScript, Engage 2 append/replace behavior, selection security or
 publication. Browsing, MP4 and large-package enhancements remain deferred.
+
+
+## Manual asset browsing (MC3.3C.2)
+
+Browse Assets opens a dedicated source-slot view for eligible unresolved Panel,
+Engage 1 introduction/item and Engage 2 introduction/layer images. A physical
+image cell with one unresolved reference and a verified rendered role need not
+have a Word thumbnail. Unsupported, merged, competing-role and successfully
+resolved source cells retain their existing restrictions.
+
+Search filename/folder metadata, filter retained uploaded/shared sources and
+folders, sort, or resize the continuously scrolling gallery. Only a bounded row
+window is mounted. Preview decoding is on demand and build-owned; visual order
+reuses available matching evidence and never authorizes a replacement.
+
+Inspecting a large preview enables an explicit Use this image action. Ordinary
+source/revision/CSRF verification, content hashes, owned confirmation snapshots
+and isolated recompilation still apply. Cancel does not alter confirmations.
+Changed or missing asset bytes invalidate stale consent. Refresh can retain a
+browsed confirmation only after rediscovery and renewed byte-identity checks in
+the refreshed build. Library settings are those retained with the build.
+No asset upload, package export, global index or additional dependency is added.

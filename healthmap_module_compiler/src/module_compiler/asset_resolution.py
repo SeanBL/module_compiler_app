@@ -219,4 +219,6 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
     summary['required'] = summary['uploaded'] + summary['shared'] + summary['unresolved'] + summary['ambiguous']
     report.asset_summary = summary
     (build_dir / 'asset_selections.json').write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding='utf-8')
+    from .asset_browser import publish_slots
+    publish_slots(report, index)
     return selected

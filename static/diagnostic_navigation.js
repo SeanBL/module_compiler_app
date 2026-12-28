@@ -25,12 +25,19 @@
     function navigate(id) {
       var target = document.getElementById(id) || document.getElementById('correction-review');
       if (!target) return;
+      // Source IDs retain navigation identity; their containing card owns presentation.
+      if (/^(image|diagnostic)-/.test(id)) {
+        for (var node = target; node; node = node.parentElement) {
+          if (node.matches && node.matches('details.diagnostic')) { target = node; break; }
+        }
+      }
       openParents(target);
       var toolbar = document.querySelector && document.querySelector('.diagnostic-toolbar');
       if (toolbar && target.style) target.style.scrollMarginTop = (toolbar.getBoundingClientRect().height + 16) + 'px';
-      target.scrollIntoView({block: 'start', behavior: 'auto'});
       var focus = target.tagName === 'DETAILS' ? target.querySelector('summary') : target;
       if (focus) focus.focus({preventScroll: true});
+      // Layout is read after disclosure changes; final scrolling follows focus.
+      target.scrollIntoView({block: 'start', behavior: 'auto'});
     }
     function hashTarget() {
       var id = window.location.hash.slice(1);

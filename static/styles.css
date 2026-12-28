@@ -309,3 +309,54 @@ button:disabled { opacity: .65; cursor: wait; }
 .diagnostic-body { overflow-wrap: anywhere; }
 .selection-review-list li > span { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
 .diagnostic-toolbar .primary-btn, .diagnostic-toolbar .secondary-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.browser-page { max-width: 1800px; padding: 20px; margin: auto; }
+.browser-page header { position: sticky; top: 0; background: white; z-index: 2; }
+.browser-original { max-width: 140px; max-height: 100px; }
+.browser-tools { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 16px; }
+.browser-tools label { display: flex; flex-direction: column; }
+.browser-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+#asset-gallery { height: 65vh; overflow: auto; position: relative; border: 1px solid #cbd5df; }
+#asset-space { position: relative; }
+.asset-tile { padding: 0; background: white; color: #243746; overflow: hidden; }
+.asset-tile img { object-fit: contain; display: block; }
+.asset-tile span { display: block; overflow-wrap: anywhere; font-size: 12px; }
+#asset-large { width: 100%; max-height: 50vh; object-fit: contain; }
+@media(max-width: 700px) { .browser-layout { grid-template-columns: 1fr; } }
+/* Compact asset browsing; tile geometry remains owned by the row window. */
+.browser-page { padding: 16px 20px; }
+.browser-header { display: flex; align-items: center; gap: 20px; padding-block: 8px; }
+.browser-heading { flex: 1; min-width: 0; }
+.browser-heading h1 { font-size: 1.5rem; margin: 0 0 4px; }
+.browser-heading p { margin: 4px 0; overflow-wrap: anywhere; }
+.browser-close { align-self: flex-start; white-space: nowrap; }
+.browser-original { margin: 0; max-width: 140px; max-height: none; text-align: center; }
+.browser-original img { width: 120px; height: 72px; object-fit: contain; }
+.browser-original figcaption { font-size: .75rem; color: #52606d; }
+.browser-tools { align-items: end; gap: 10px; margin-block: 10px; }
+.browser-tools label { gap: 4px; font-size: .85rem; min-width: 0; }
+.browser-tools input[type=search], .browser-tools select { box-sizing: border-box; min-height: 36px; border: 1px solid #cbd5df; border-radius: 6px; padding: 6px 8px; background: white; color: #243746; max-width: 260px; }
+.browser-tools input[type=range] { height: 30px; max-width: 160px; }
+.browser-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 28%); }
+.asset-tile { border: 1px solid #e5e7eb; border-radius: 6px; text-align: left; box-shadow: none; }
+.asset-tile:hover { border-color: #7294b3; background: #f4f8fc; }
+.asset-tile.candidate-selected { border: 2px solid #1756a9; background: #eef5ff; }
+.asset-tile img { max-width: 100%; object-fit: contain; background: #fafbfc; }
+.asset-tile span { padding: 4px 6px; line-height: 1.25; white-space: pre-line; }
+#asset-inspection { min-width: 0; padding: 12px; background: #f4f6f8; border-radius: 8px; align-self: start; position: sticky; top: 120px; }
+#asset-inspection h2 { margin: 0; font-size: 1.1rem; }
+#asset-selected { white-space: pre-line; overflow-wrap: anywhere; font-size: .9rem; }
+#asset-large { max-height: 48vh; object-fit: contain; background: white; border-radius: 6px; }
+#asset-inspection form { margin-top: 12px; }
+.other-suggestions > summary { cursor: pointer; padding-block: 8px; }
+@media(max-width: 700px) {
+  .browser-page { padding: 10px; }
+  .browser-header { flex-wrap: wrap; gap: 8px; }
+  .browser-heading { flex-basis: 65%; }
+  .browser-close { margin-left: auto; order: -1; }
+  .browser-layout { display: flex; flex-direction: column; }
+  #asset-inspection { position: static; order: -1; box-sizing: border-box; width: 100%; }
+  #asset-large { max-height: 24vh; }
+  #asset-gallery { width: 100%; }
+  .browser-tools input[type=search], .browser-tools select { max-width: 100%; width: 100%; }
+  .browser-tools label { flex: 1 1 130px; }
+}
