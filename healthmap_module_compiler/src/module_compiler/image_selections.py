@@ -110,6 +110,10 @@ def validate_input(build, state):
     return context
 
 
+from .storage_coord import operation
+
+
+@operation
 def confirm(build, state, slot_id, candidate_id):
     validate_input(build, state)
     offer = state['offers'][slot_id]

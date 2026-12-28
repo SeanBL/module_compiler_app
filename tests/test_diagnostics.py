@@ -235,7 +235,7 @@ class DiagnosticTests(unittest.TestCase):
             self.assertIn(b'Compilation is blocked', response.data)
             self.assertIn(b'&lt;script&gt;', response.data)
             self.assertNotIn(b'<script>alert(1)</script>', response.data)
-            build = next((self.root / 'builds').iterdir())
+            build = next(p for p in (self.root / 'builds').iterdir() if p.name != '.storage')
             download = client.get('/diagnostics/' + build.name)
             self.assertEqual(download.status_code, 200)
             self.assertEqual(download.mimetype, 'text/plain')

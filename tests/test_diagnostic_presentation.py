@@ -264,7 +264,7 @@ if(sections.some(s=>s.open))throw Error('collapse failed');
             self.assertIn('6 blocking errors', html)
             self.assertLess(html.index('Engage 1 button mismatch'), html.index('Unresolved image reference'))
             self.assertIn('Missing correct answer', html)
-            build = next((self.root / 'builds').iterdir())
+            build = next(p for p in (self.root / 'builds').iterdir() if p.name != '.storage')
             report = client.get('/diagnostics/' + build.name)
             self.assertEqual(report.status_code, 200)
             self.assertIn(b'Complete structured diagnostics', report.data)

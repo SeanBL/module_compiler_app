@@ -11,6 +11,8 @@ from flask import (
     send_file,
     send_from_directory,
     abort,
+    g,
+    session,
 )
 from werkzeug.utils import secure_filename
 
@@ -83,6 +85,108 @@ app.secret_key = "replace-this-with-a-real-secret-key"
 
 
 app.config["LIBRARY_SETTINGS_PATH"] = settings_path()
+
+
+@app.before_request
+def protect_storage_operations():
+    if request.endpoint in {'static','index','save_library_settings','storage_summary','storage_settings','storage_review','storage_delete'}:
+        return
+    from module_compiler.storage_coord import Lease
+    build_id=(request.view_args or {}).get('build_id')
+    if build_id and (not re.fullmatch(r'[A-Za-z0-9_-]+',build_id) or not (BUILD_DIR/build_id).is_dir()):
+        return render_template('build_unavailable.html'),404
+    try:
+        g.storage_lease=Lease(BUILD_DIR,build_id)
+        if build_id and not (BUILD_DIR/build_id).is_dir():
+            g.storage_lease.close()
+            return render_template('build_unavailable.html'),404
+    except (OSError,ValueError,RuntimeError):
+        return 'Build storage is busy or unavailable. Retry after the current operation completes.',503
+
+
+@app.after_request
+def retain_storage_operation(response):
+    lease=getattr(g,'storage_lease',None)
+    if lease:
+        if not response.is_streamed or (response.status_code >= 300 and not response.direct_passthrough):
+            lease.close()
+            return response
+        original=response.response
+        def stream():
+            try:yield from original
+            finally:
+                if hasattr(original,'close'):original.close()
+                lease.close()
+        response.response=stream()
+        response.call_on_close(lease.close)
+    return response
+
+
+@app.teardown_request
+def release_failed_storage_operation(error):
+    if error and getattr(g,'storage_lease',None):g.storage_lease.close()
+
+
+def storage_settings_path():
+    return Path(app.config.get('STORAGE_SETTINGS_PATH') or Path(app.config['LIBRARY_SETTINGS_PATH']).with_name('storage_settings.json'))
+
+
+def storage_token():
+    import secrets
+    if 'storage_csrf' not in session:session['storage_csrf']=secrets.token_hex(32)
+    return session['storage_csrf']
+
+
+def storage_guard():
+    import secrets
+    browser_guard()
+    if not secrets.compare_digest(request.form.get('csrf',''),session.get('storage_csrf','')) or not session.get('storage_csrf'):
+        abort(403)
+
+
+@app.get('/storage')
+def storage_summary():
+    from module_compiler.build_storage import retention,summary
+    try:
+        days=retention(storage_settings_path());data=summary(BUILD_DIR,days)
+        return render_template('build_storage.html',storage=data,csrf=storage_token())
+    except (OSError,ValueError,RuntimeError):
+        return 'Storage inventory is unavailable or busy. No builds were deleted; retry or review storage settings.',503
+
+
+@app.post('/storage/settings')
+def storage_settings():
+    from module_compiler.build_storage import save_retention
+    storage_guard()
+    from module_compiler.storage_coord import gate
+    try:
+        with gate(BUILD_DIR):save_retention(storage_settings_path(),int(request.form.get('days','')))
+    except (OSError,ValueError,RuntimeError):flash('Storage settings could not be saved. Choose a supported threshold.','error')
+    return redirect(url_for('storage_summary'))
+
+
+@app.post('/storage/review')
+def storage_review():
+    from module_compiler.build_storage import review,retention
+    storage_guard()
+    try:
+        identity,token,data=review(BUILD_DIR,retention(storage_settings_path()))
+        return render_template('build_storage.html',storage=data,csrf=storage_token(),review_id=identity,review_token=token)
+    except (OSError,ValueError,RuntimeError):
+        flash('Cleanup review is unavailable or busy. Nothing was deleted.','error')
+        return redirect(url_for('storage_summary'))
+
+
+@app.post('/storage/delete/<review_id>')
+def storage_delete(review_id):
+    from module_compiler.build_storage import cleanup,retention
+    storage_guard()
+    try:
+        result=cleanup(BUILD_DIR,review_id,request.form.get('review_token',''),7,settings=storage_settings_path())
+        flash(str(result['removed'])+' builds removed; '+str(result['bytes'])+' bytes reclaimed (estimated); '+str(result['skipped'])+' skipped.','success')
+        for failure in result['failures']:flash(failure,'error')
+    except (OSError,ValueError,RuntimeError):flash('Cleanup could not proceed safely. Review again; no additional deletion was authorized.','error')
+    return redirect(url_for('storage_summary'))
 
 
 def library_store():

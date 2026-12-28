@@ -221,7 +221,7 @@ class HybridAssetsTests(unittest.TestCase):
         with patch.dict(app.app.config, LIBRARY_SETTINGS_PATH=config), patch.object(app, 'BUILD_DIR', self.f.builds), patch.object(app, 'run_compiler_pipeline', changed):
             response = app.app.test_client().post('/build', data={'zip_file': (io.BytesIO(payload.getvalue()), 'module.zip')})
         self.assertIn(b'Module built successfully', response.data)
-        build = next(self.f.builds.iterdir())
+        build = next(p for p in self.f.builds.iterdir() if p.name != '.storage')
         self.assertEqual(json.loads((build / 'diagnostics.json').read_text())['asset_summary']['shared'], 1)
 
     def test_zip_only_matches_accepted_baseline_bytes(self):

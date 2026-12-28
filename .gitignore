@@ -36,3 +36,5 @@ healthmap_module_compiler/data/raw/
 # Optional safety (if temp files appear)
 healthmap_module_compiler/data/tmp/
 healthmap_module_compiler/data/temp/
+# Build-owned retained compiler workspaces (not source or reports)
+/builds/

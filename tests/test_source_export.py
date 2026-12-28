@@ -120,7 +120,7 @@ class ExportTests(unittest.TestCase):
             z.writestr('module/resources/notes.pdf',b'original resource');z.writestr('README.txt',b'author instructions')
         with patch.dict(app.app.config,LIBRARY_SETTINGS_PATH=c.f.root/'disabled-settings.json'):
             c.client.post('/build',data={'zip_file':(io.BytesIO(data.getvalue()),'original.zip')})
-        c.root=next(c.f.builds.iterdir());state=c.state();slot=next(iter(state['offers']))
+        c.root=next(p for p in c.f.builds.iterdir() if p.name != '.storage');state=c.state();slot=next(iter(state['offers']))
         candidate=next(iter(state['offers'][slot]['candidates']))
         c.client.post('/corrections/'+c.root.name+'/confirm',data=dict(csrf=state['csrf'],revision=state['revision'],slot=slot,candidate=candidate))
         path=self.package()

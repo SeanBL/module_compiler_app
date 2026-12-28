@@ -150,6 +150,10 @@
       </section>
       {% endif %}
 
+      <details id="build-storage" class="library-settings">
+        <summary>Build storage</summary>
+        <div id="build-storage-content"><a href="{{ url_for('storage_summary') }}">Review build storage</a></div>
+      </details>
       <details class="library-settings" {% if library_error %}open{% endif %}>
         <summary>Shared Asset Library settings <span class="library-status">{{ 'Enabled' if library_settings.enabled else 'Disabled' }}</span></summary>
         <p class="note">Assets are resolved from the uploaded package and, when enabled, the shared library. Uploaded files take priority for equivalent matches.</p>
@@ -203,6 +207,7 @@
     </section>
   </main>
 
+  <script src="{{ url_for('static', filename='build_storage.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
   <script src="{{ url_for('static', filename='diagnostic_navigation.js') }}"></script>
 </body>

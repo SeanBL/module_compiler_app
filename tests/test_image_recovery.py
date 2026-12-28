@@ -105,7 +105,7 @@ class ImageRecoveryTests(unittest.TestCase):
             html=response.get_data(as_text=True)
             for text in ['1 warning', 'Preview Module','Download ZIP','Download Annotated Word Document','Resolved assets: 1 / 1']:
                 self.assertIn(text,html)
-            build=next(self.h.f.builds.iterdir())
+            build=next(p for p in self.h.f.builds.iterdir() if p.name != '.storage')
             response=client.get('/diagnostics/'+build.name)
             self.assertIn(b'IMAGE_STRAY_TEXT_IGNORED',response.data)
 

@@ -9,9 +9,14 @@ def create_build(builds_root: Path, build_id: str | None = None) -> Path:
     build_id = build_id or uuid.uuid4().hex
     if not re.fullmatch(r"[A-Za-z0-9_-]+", build_id):
         raise ValueError("Invalid build identifier")
-    builds_root.mkdir(parents=True, exist_ok=True)
-    build_dir = builds_root / build_id
-    build_dir.mkdir()  # Never reuse or delete another attempt's directory.
+    from .storage_coord import gate
+    import json, time
+    builds_root = Path(builds_root).absolute()
+    with gate(builds_root):
+        build_dir = builds_root / build_id
+        build_dir.mkdir()  # Never reuse another attempt.
+        (build_dir / 'build_storage.json').write_text(json.dumps(dict(owner='healthmap-module-compiler',
+            schema=1,build_id=build_id,root=str(builds_root),created=time.time(),activity=time.time())))
     return build_dir
 
 

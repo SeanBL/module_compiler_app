@@ -153,7 +153,7 @@ class BuildIsolationTests(unittest.TestCase):
             client = app.app.test_client()
             response = client.post("/build", data={"zip_file": (io.BytesIO(payload.getvalue()), "module.zip")})
             self.assertIn(b"Module built successfully", response.data)
-            current = next(self.builds.iterdir())
+            current = next(p for p in self.builds.iterdir() if p.name != '.storage')
             response = client.get(f"/download/{current.name}")
             self.assertEqual(response.status_code, 200)
             self.assertIn("isolation_123.zip", response.headers["Content-Disposition"])
@@ -176,8 +176,12 @@ class BuildIsolationTests(unittest.TestCase):
     def test_cleanup_failure_keeps_primary_error_and_prior_cli_json(self):
         output = self.root / "existing.json"
         output.write_text("previous valid JSON")
+        original_unlink=Path.unlink
+        def fail_compiler_cleanup(path,*args,**kwargs):
+            if '.storage' in path.parts:return original_unlink(path,*args,**kwargs)
+            raise OSError("cleanup failed")
         with (patch.object(compiler.os, "replace", side_effect=OSError("primary publication error")),
-              patch.object(Path, "unlink", side_effect=OSError("cleanup failed"))):
+              patch.object(Path, "unlink", fail_compiler_cleanup)):
             with self.assertRaisesRegex(OSError, "primary publication error"):
                 compiler.compile_module(self.docx, output, assets_dir=self.assets,
                                         resources_dir=self.resources, build_id="cli")
@@ -199,7 +203,7 @@ class BuildIsolationTests(unittest.TestCase):
                                          "--out", str(output), "--auto-word-formatting"])):
             compiler.main()
         self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["module_id"], "123")
-        build = next(self.builds.iterdir())
+        build = next(p for p in self.builds.iterdir() if p.name != '.storage')
         self.assertTrue((build / "module_output/module.json").is_file())
         self.assertTrue((build / "module_ANNOTATED.docx").is_file())
 
@@ -249,7 +253,7 @@ class BuildIsolationTests(unittest.TestCase):
             client = app.app.test_client()
             response = client.post("/build", data={"zip_file": (io.BytesIO(payload.getvalue()), "bad.zip")})
             self.assertIn(b"No .docx file", response.data)
-            failed = next(p for p in self.builds.iterdir() if p.name != "previous")
+            failed = next(p for p in self.builds.iterdir() if p.name not in {"previous", ".storage"})
             self.assertIn(failed.name, (failed / "failure.log").read_text(encoding="utf-8"))
             self.assertNotIn(b"/download-annotated/previous", response.data)
             self.assertEqual(client.get(f"/preview/{failed.name}/").status_code, 404)

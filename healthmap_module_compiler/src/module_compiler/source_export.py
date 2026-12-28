@@ -175,6 +175,10 @@ def revise(blob, corrections):
     return revised
 
 
+from .storage_coord import operation
+
+
+@operation
 def export(build, resolve):
     context, corrections, revision, inventory = evidence(build, resolve)
     root = build/'source_exports'; root.mkdir(exist_ok=True)

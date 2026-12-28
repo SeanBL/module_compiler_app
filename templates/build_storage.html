@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Build storage</title><link rel="stylesheet" href="{{ url_for('static',filename='styles.css') }}"></head><body><main class="page"><section class="card">
+<h1>Build storage</h1>
+{% for category,message in get_flashed_messages(with_categories=true) %}<p class="message {{ category }}">{{ message }}</p>{% endfor %}
+<p>{{ '%.2f'|format(storage.bytes / 1073741824) }} GiB used · {{ storage.builds }} working builds · {{ storage.eligible }} eligible · {{ '%.2f'|format(storage.reclaimable / 1048576) }} MiB reclaimable</p>
+<p>The compiler retains temporary working files for previews, diagnostics and corrections. Save completed modules separately.</p>
+{% if review_id %}
+<p>Review: {{ storage.eligible }} eligible builds, approximately {{ '%.2f'|format(storage.reclaimable / 1048576) }} MiB, older than {{ storage.days }} days.</p>
+<p>Removing a build removes its retained previews, diagnostics and downloadable outputs unless saved elsewhere. Recent builds, pending corrections, dependencies and uncertain workspaces are protected.</p>
+<form method="post" action="{{ url_for('storage_delete',review_id=review_id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="review_token" value="{{ review_token }}"><button class="primary-btn" {% if not storage.eligible %}disabled{% endif %}>Delete eligible builds</button> <a class="secondary-btn" href="{{ url_for('index') }}">Cancel</a></form>
+{% else %}
+<form method="post" action="{{ url_for('storage_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><label for="retention">Cleanup eligibility after</label> <select id="retention" name="days">{% for days in [7,14,30,60,90] %}<option value="{{ days }}" {% if days==storage.days %}selected{% endif %}>{{ days }} days</option>{% endfor %}</select> <button class="secondary-btn">Save retention</button></form>
+<form method="post" action="{{ url_for('storage_review') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary-btn">Review storage cleanup</button></form>
+{% endif %}
+{% set reasons=namespace(counts={}) %}
+<details><summary>Protected builds</summary><ul>{% for id,record in storage.records.items() if record.reason %}{% if loop.index <= 50 %}<li>{{ id }}: {{ record.reason }}</li>{% endif %}{% endfor %}</ul><p>Up to 50 protected builds shown. Active operations and unfinished corrections are protected. Interrupted work or cleanup staging needs inspection before deletion; retry the affected operation or review staging with all compiler instances stopped.</p></details>
+<a href="{{ url_for('index') }}">Return to Module Compiler</a>
+</section></main></body></html>

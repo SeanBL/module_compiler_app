@@ -31,6 +31,10 @@ def extract_slide_id_from_error(msg: str) -> str | None:
     match = re.search(r"(slide_\d{3})", msg)
     return match.group(1) if match else None
 
+from .storage_coord import operation
+
+
+@operation
 def compile_module(input_path: Path, output_path: Path, build_dir: Path | None = None, *,
                    auto_word_formatting: bool = False, build_id: str | None = None,
                    assets_dir: Path | None = None, resources_dir: Path | None = None,

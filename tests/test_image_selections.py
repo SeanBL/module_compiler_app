@@ -198,7 +198,7 @@ class SelectionTests(unittest.TestCase):
         with patch.dict(app.app.config,LIBRARY_SETTINGS_PATH=self.f.root/'settings.json'):
             response=self.client.post('/build',data={'zip_file':(io.BytesIO(blob),'module.zip')})
         self.assertEqual(response.status_code,200)
-        build=next(self.f.builds.iterdir())
+        build=next(p for p in self.f.builds.iterdir() if p.name != '.storage')
         self.assertEqual((build/'upload/upload.zip').read_bytes(),blob)
         self.assertIn('Use this image',response.get_data(as_text=True))
 

@@ -17,6 +17,10 @@ from module_compiler.build_workspace import create_build, record_failure
 from module_compiler.diagnostics import external_failure
 
 
+from module_compiler.storage_coord import operation
+
+
+@operation
 def run_compiler_pipeline(input_docx: Path, builds_root: Path, *,
                           auto_word_formatting: bool = False,
                           build_id: str | None = None,
