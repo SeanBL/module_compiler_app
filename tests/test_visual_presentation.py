@@ -47,8 +47,8 @@ class VisualPresentationTests(unittest.TestCase):
                         library_settings=LibrarySettings(enabled=enabled), build_failed=not recovered, build_success=recovered)
                 self.assertNotIn('<script>bad</script>', html)
                 self.assertIn('&lt;script&gt;', html)
-                self.assertEqual('or Shared Asset Library' in html, enabled and not recovered)
-                self.assertEqual('If none of the suggested images is correct' in html, not recovered)
+                self.assertEqual('asset belongs in the enabled shared library' in html, enabled and not recovered)
+                self.assertEqual('do not establish that the correct asset is absent' in html, not recovered)
                 self.assertEqual('Image recovered successfully.' in html, recovered)
                 self.assertIn('/visual-preview/test/', html)
                 from test_diagnostic_presentation import Page

@@ -326,7 +326,20 @@ def selection_context():
             return selection_view(selection_build(build_id), selection_build)
         except (OSError, ValueError, KeyError, NotFound):
             return None
-    return dict(selection_review=review)
+    def blockers(build_id):
+        from module_compiler.blocker_navigation import guidance
+        from module_compiler.image_selections import read_json
+        from werkzeug.exceptions import NotFound
+        try:
+            build = selection_build(build_id)
+            data = load_report(build)
+            attempt = read_json(build,'confirmed_corrections.json') if (build/'confirmed_corrections.json').exists() else None
+            source = selection_build(attempt['origin']) if attempt else build
+            state = read_json(source,'image_selections.json') if (source/'image_selections.json').exists() else None
+            return guidance(data or {},state,skip_confirmed=not attempt)
+        except (OSError,ValueError,KeyError,NotFound):
+            return guidance(load_report(BUILD_DIR/build_id) or {})
+    return dict(selection_review=review, blocker_guidance=blockers)
 
 
 @app.route('/corrections/<build_id>', methods=['GET'])
@@ -346,6 +359,7 @@ def update_corrections(build_id, action):
     from module_compiler.image_selections import read_json, write_json, locked, confirm, prepare, validate_input, carry_confirmations
     import secrets
     from urllib.parse import urlsplit
+    from module_compiler.selection_presentation import navigation_target
     build = selection_build(build_id)
     if action not in {'confirm', 'remove', 'recompile', 'refresh'}:
         abort(404)
@@ -353,24 +367,42 @@ def update_corrections(build_id, action):
         abort(403)
     if request.headers.get('Origin') and urlsplit(request.headers['Origin']).netloc != request.host:
         abort(403)
+    def action_error(message, status=409):
+        data = load_report(build)
+        try:
+            current = read_json(build, 'image_selections.json')
+            selected_slot = request.form.get('slot')
+            target = navigation_target(current, selected_slot) if selected_slot in current['offers'] else ''
+        except (OSError, ValueError, KeyError):
+            target = ''
+        return render_template('index.html', build_id=build_id, diagnostic_report=data,
+            build_success=(build/'module_output.zip').is_file(), build_failed=not (build/'module_output.zip').is_file(),
+            annotated_available=any(build.glob('*_ANNOTATED.docx')), selection_error=message,
+            selection_error_target=target), status
     try:
         with locked(build):
             state = read_json(build, 'image_selections.json')
             if not secrets.compare_digest(request.form.get('csrf', ''), state['csrf']):
                 abort(403)
             revision = int(request.form['revision'])
+            slot = request.form.get('slot')
+            navigation = navigation_target(state, slot) if slot in state['offers'] else None
+            if action == 'refresh':
+                navigation = next((navigation_target(state, key) for key in state['offers']
+                                   if navigation_target(state, key) == request.form.get('navigation')), None)
             attempt_key = ('refresh:' if action == 'refresh' else '') + str(revision)
             if action in {'recompile', 'refresh'} and attempt_key in state['attempts']:
-                return redirect(url_for('review_corrections', build_id=state['attempts'][attempt_key]))
+                return redirect(url_for('review_corrections', build_id=state['attempts'][attempt_key],
+                                        _anchor=navigation if action == 'refresh' else None))
             if revision != state['revision']:
-                return 'Selection changed in another request. Reload and review the current corrections.', 409
+                return action_error('Selection changed in another request. Review the current corrections before trying again.')
             if action == 'confirm':
                 confirm(build, state, request.form['slot'], request.form['candidate'])
             elif action == 'remove':
                 state['confirmed'].pop(request.form['slot'])
             else:
                 if not state['confirmed'] and action != 'refresh':
-                    return 'Confirm an eligible image before recompiling.', 400
+                    return action_error('Confirm an eligible image before recompiling.',400)
                 target = create_build(BUILD_DIR)
                 if action == 'refresh':
                     context, corrections = validate_input(build, state), {}
@@ -389,14 +421,21 @@ def update_corrections(build_id, action):
                     record_failure(target, 'user-confirmed recompilation')
                 if action == 'refresh':
                     carry_confirmations(build, target, state)
-                return redirect(url_for('review_corrections', build_id=target.name))
+                    refreshed = read_json(target, 'image_selections.json') if (target / 'image_selections.json').is_file() else None
+                    if not refreshed or not any(navigation_target(refreshed, key) == navigation for key in refreshed['offers']):
+                        navigation = 'correction-review'
+                return redirect(url_for('review_corrections', build_id=target.name,
+                                        _anchor=navigation if action == 'refresh' else None))
             state['revision'] += 1
             write_json(build, 'image_selections.json', state)
-        return redirect(url_for('review_corrections', build_id=build_id))
+            if action == 'confirm':
+                from module_compiler.blocker_navigation import after_confirmation
+                navigation = after_confirmation(load_report(build), state, slot)
+        return redirect(url_for('review_corrections', build_id=build_id, _anchor=navigation))
     except FileExistsError:
-        return 'Another correction request is in progress. Reload after it completes.', 409
+        return action_error('Another correction request is in progress. Reload after it completes.')
     except (OSError, ValueError, KeyError) as error:
-        return 'Correction rejected. The input, candidate or request could not be verified. Reload or create a fresh build to refresh evidence.', 409
+        return action_error('Correction rejected. The input, candidate or request could not be verified. Review this issue or refresh the evidence.')
 
 
 @app.route('/diagnostics/<build_id>')

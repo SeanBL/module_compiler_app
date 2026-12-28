@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit
 import json
 import io
 from pathlib import Path
@@ -68,7 +69,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.post('confirm',slot=slot,candidate=candidate).status_code,302)
         response = self.post('recompile')
         self.assertEqual(response.status_code,302)
-        target = self.f.builds / response.location.rsplit('/',1)[-1]
+        target = self.f.builds / urlsplit(response.location).path.rsplit('/',1)[-1]
         report = read_json(target,'diagnostics.json')
         self.assertEqual(report['errors'],0)
         self.assertIn('IMAGE_USER_CONFIRMED',[d['code'] for d in report['diagnostics']])
@@ -88,7 +89,7 @@ class SelectionTests(unittest.TestCase):
         slot,candidate = self.choose()
         self.post('confirm',slot=slot,candidate=candidate)
         response=self.post('recompile')
-        target=self.f.builds/response.location.rsplit('/',1)[-1]
+        target=self.f.builds/urlsplit(response.location).path.rsplit('/',1)[-1]
         self.assertEqual(read_json(target,'diagnostics.json')['errors'],0)
 
     def test_remove_change_stale_and_bad_ids(self):
@@ -118,7 +119,7 @@ class SelectionTests(unittest.TestCase):
         for slot,offer in state['offers'].items():
             self.post('confirm',slot=slot,candidate=next(iter(offer['candidates'])))
         response=self.post('recompile')
-        target=self.f.builds/response.location.rsplit('/',1)[-1]
+        target=self.f.builds/urlsplit(response.location).path.rsplit('/',1)[-1]
         self.assertEqual(read_json(target,'diagnostics.json')['errors'],0)
 
     def test_weak_confirmation_and_change_candidate(self):
@@ -139,7 +140,7 @@ class SelectionTests(unittest.TestCase):
         response=self.client.post('/corrections/origin/recompile',data=payload)
         duplicate=self.client.post('/corrections/origin/recompile',data=payload)
         self.assertEqual(response.location,duplicate.location)
-        target=self.f.builds/response.location.rsplit('/',1)[-1]
+        target=self.f.builds/urlsplit(response.location).path.rsplit('/',1)[-1]
         self.assertFalse((target/'module_output.zip').exists())
         self.assertIn('ASSET_NOT_FOUND',[d['code'] for d in read_json(target,'diagnostics.json')['diagnostics']])
         self.assertTrue(self.state()['confirmed'])
@@ -150,7 +151,7 @@ class SelectionTests(unittest.TestCase):
         slot,candidate=self.choose()
         self.post('confirm',slot=slot,candidate=candidate)
         response=self.post('recompile')
-        target=self.f.builds/response.location.rsplit('/',1)[-1]
+        target=self.f.builds/urlsplit(response.location).path.rsplit('/',1)[-1]
         self.assertIn('ASSET_OUTPUT_COLLISION',[d['code'] for d in read_json(target,'diagnostics.json')['diagnostics']])
         self.assertFalse((target/'module_output.zip').exists())
 
@@ -171,7 +172,7 @@ class SelectionTests(unittest.TestCase):
         self.build()
         response=self.post('refresh')
         self.assertEqual(response.status_code,302)
-        target=self.f.builds/response.location.rsplit('/',1)[-1]
+        target=self.f.builds/urlsplit(response.location).path.rsplit('/',1)[-1]
         state=read_json(target,'image_selections.json')
         self.assertTrue(state['offers'])
         self.assertFalse(state['confirmed'])
@@ -209,7 +210,7 @@ class SelectionTests(unittest.TestCase):
         original=AssetIndex.choose
         with patch.object(AssetIndex,'choose',lambda index,ref: [('shared',Path('new.png'))] if ref=='typo.png' else original(index,ref)):
             response=self.post('recompile')
-        target=self.f.builds/response.location.rsplit('/',1)[-1]
+        target=self.f.builds/urlsplit(response.location).path.rsplit('/',1)[-1]
         self.assertGreater(read_json(target,'diagnostics.json')['errors'],0)
         self.assertFalse((target/'module_output.zip').exists())
 

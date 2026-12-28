@@ -128,6 +128,11 @@ def resolve_assets(references, uploaded, shared, build_dir, report, normalize, p
                 from .build_workspace import record_failure
                 record_failure(build_dir, 'visual recovery evaluation')
         origin = provenance(reference)
+        if confirmed:
+            from .models.provenance import Provenance, SourceLocation
+            owner = confirmed['owner']
+            origin = Provenance((SourceLocation(**confirmed['origin']),), owner['source_slide_id'],
+                                owner['header'], owner['slide_type'])
         def error(code, message, correction):
             report.add(code, message, category='asset', original=reference,
                        provenance=origin, correction=correction)

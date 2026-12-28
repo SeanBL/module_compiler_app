@@ -128,7 +128,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("[data-diagnostic-action]").forEach(function (button) {
     button.addEventListener("click", function () {
       const expanded = button.dataset.diagnosticAction === "expand";
-      document.querySelectorAll("#diagnostic-list > details.diagnostic").forEach(function (section) {
+      document.querySelectorAll("#diagnostic-list details.diagnostic, #diagnostic-list details.diagnostic-group").forEach(function (section) {
         section.open = expanded;
       });
     });

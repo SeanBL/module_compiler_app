@@ -168,3 +168,26 @@ host/origin checks, revision checks, exclusive request locks and duplicate
 attempt tracking. The local Flask deployment remains the supported model.
 Browser-rendered interaction still requires manual acceptance. Retention and
 asset-library browsing remain deferred; no browser control is included here.
+
+## Additional confirmed image roles (MC3.3C.1A)
+
+The existing selection workflow also supports certain Engage 1 introduction
+and item images, and Engage 2 introduction and layer images. Both unresolved
+and missing filenames can be supplied at source interpretation before normal
+runtime generation. Item/layer roles come from verified original-row semantic
+provenance; repeated filenames, headers and labels never act as global keys.
+Role labels and Word locations distinguish choices in the existing cards and
+immutable applied-correction summary. Recompilation verifies the role again
+and checks that the selected alias reached its intended existing runtime field.
+
+Several source cells feeding one item image (such as competing continuation
+rows), merged/uncertain cells and unsupported layouts require Word correction.
+Decision currently has no rendered image field, and Panel has only one rendered
+slide-level image; separate body image metadata does not create additional
+runtime targets. An unresolved thumbnail in an unconsumed image location gets
+a source-located clarification instead of an invented image field. Resolved
+filenames and accepted trailing-text warnings retain existing behavior.
+
+The extension does not change automatic exact recovery, perceptual thresholds,
+runtime JavaScript, Engage 2 append/replace behavior, selection security or
+publication. Browsing, MP4 and large-package enhancements remain deferred.

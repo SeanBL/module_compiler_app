@@ -60,24 +60,21 @@ def publish_offers(recovery):
             if evidence.get('retrieved'):
                 state['offers'] = {s:o for s,o in state['offers'].items() if o['cell_id'] != cell['origin']['cell_id']}
                 continue
-            # C.1 supports unmerged Panel cells with surviving content and one
-            # physical drawing/reference. Other layouts remain manual correction.
-            if (len(cell['owners']) != 1 or cell['owners'][0]['slide_type'] != 'panel'
+            slot = recovery.slots.get(cell['origin']['cell_id'], {})
+            if (not slot.get('supported') or len(cell['owners']) != 1
                     or len(cell['occurrence_ids']) != 1 or len(refs) > 1
                     or cell['origin']['row_span'] != 1 or cell['origin']['column_span'] != 1
                     or not cell['semantic_content'] or len(cell['associations']) != 1
                     or cell['associations'][0]['state'] not in {'same_paragraph', 'single_cell_pair', 'missing_reference'}):
                 continue
             owner = cell['owners'][0]
-            if sum(c['owners'] == cell['owners'] and bool(c['references'] or c['occurrence_ids'])
-                   for c in inventory['image_cells']) != 1:
-                continue
             reference = refs[0]['candidate'] if refs else None
             if reference and recovery.index.choose(reference):
                 continue
             slot_id = next((s for s,o in state['offers'].items() if o['cell_id'] == cell['origin']['cell_id']), None) or secrets.token_hex(16)
             offer = state['offers'].setdefault(slot_id, dict(cell_id=cell['origin']['cell_id'],
                 origin=cell['origin'], owner=owner, reference=reference, diagnostic=key,
+                semantic_role=slot['role'], role_label=slot['label'],
                 thumbnail=inventory['occurrences'][next(i for i,o in enumerate(inventory['occurrences'])
                     if o['id'] == cell['occurrence_ids'][0])]['media_id'], candidates={}))
             for candidate in evidence.get('candidates', []):
@@ -153,6 +150,12 @@ def prepare(build, target, state):
             path=str(path), content_id=selected['content_id'], source=candidate['source'],
             filename=candidate['filename'], slot_id=slot_id, origin_build=build.name,
             document_hash=context['document_hash'])
+        if 'semantic_role' not in offer:
+            # Accepted C.1 manifests could only authorize a single Panel slot.
+            # The fresh runtime inventory still verifies this role on replay.
+            if offer['owner']['slide_type'] != 'panel':
+                raise ValueError('Legacy correction role requires refreshed evidence')
+            corrections[offer['cell_id']].update(semantic_role=dict(kind='panel_image', index=None), role_label='Panel image')
     write_json(target, 'confirmed_corrections.json', dict(origin=build.name, revision=state['revision'], corrections=corrections))
     return context, corrections
 
@@ -192,7 +195,7 @@ def apply_cell(cell, capture, slide, report):
         raise ValueError('The authored filename now resolves or is ambiguous; refresh evidence instead of overriding filename rules')
     refs = [p.text.strip() for p in cell.paragraphs if p.text.strip()]
     images = list(cell._tc.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip'))
-    if (slide.slide_type != 'panel' or physical.row_span != 1 or physical.column_span != 1
+    if (slide.slide_type not in {'panel','engage1','engage2'} or physical.row_span != 1 or physical.column_span != 1
             or refs != ([correction['reference']] if correction['reference'] else []) or len(images) != 1
             or slide.provenance.source_slide_id != correction['owner']['source_slide_id']):
         raise ValueError('Confirmed image source association could not be revalidated')

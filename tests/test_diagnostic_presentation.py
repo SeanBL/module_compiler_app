@@ -73,6 +73,18 @@ class DiagnosticPresentationTests(unittest.TestCase):
             return render_template('index.html', diagnostic_report=data, build_id='example',
                                    build_success=success, build_failed=not success, annotated_available=True)
 
+    def test_confirmed_warning_requires_successful_publication_view(self):
+        diagnostic=self.diagnostic(code='IMAGE_USER_CONFIRMED', severity='warning')
+        diagnostic['correction']='The selected asset is included when this build succeeds. Permanently update the original Word filename to picture.png to avoid repeating this correction.'
+        data=self.data([diagnostic])
+        for success,errors,expected in [(False,0,False),(True,1,False),(True,0,True)]:
+            data['errors']=errors
+            view=present_report(data,success=success)
+            correction=view['items'][0]['correction']
+            self.assertEqual('has been included' in correction,expected)
+            self.assertIn('Permanently update the original Word filename',correction)
+        self.assertIn('included when this build succeeds',diagnostic['correction'])
+
     def test_titles_and_corrections_use_evidence(self):
         self.assertEqual(describe(self.diagnostic())['title'], 'Unresolved image reference')
         stray = describe(self.diagnostic(original='.'))
@@ -135,8 +147,10 @@ class DiagnosticPresentationTests(unittest.TestCase):
         self.assertIn('open', Page(html).cards[0])
         multiple = self.render(self.data([self.diagnostic(), self.diagnostic(block=6)]))
         self.assertEqual(['open' in card for card in Page(multiple).cards], [True, False])
-        self.assertLess(html.index('Preview Diagnostic Copy'), html.index('id="diagnostic-list"'))
-        self.assertIn('Comments section to move between comments', html)
+        self.assertNotIn('Preview Diagnostic Copy',html)
+        self.assertLess(html.index('Download Annotated Word Document'),html.index('id="diagnostic-list"'))
+        self.assertIn('Review &rarr; Comments',html)
+        self.assertIn('<summary>Technical report</summary>',html)
         self.assertNotIn('ERROR ?', html)
 
     def test_long_content_escapes_and_wraps_without_default_slide_dump(self):

@@ -35,6 +35,8 @@ def describe(diagnostic):
                  'STRUCTURAL_AMBIGUOUS': 'Ambiguous column labels',
                  'STRUCTURAL_MISSING': 'Missing required structural label'}[code]
         excerpt = d.get('original')
+    elif code == 'IMAGE_SLOT_UNSUPPORTED':
+        title = 'Image location needs Word clarification'
     elif code == 'IMAGE_USER_CONFIRMED':
         title = 'Image reference corrected by user selection'
     elif code == 'IMAGE_EXACT_RECOVERED':
@@ -192,30 +194,94 @@ def location(d):
     return header, ' / '.join(context)
 
 
-def present_report(data, success=False, failed=False):
+def correction_offers(diagnostic, state=None):
+    """Match only controls actually offered for this diagnostic's source cells.
+
+    Accept the private state or its read-only presentation. Visual suggestions
+    alone never establish correction eligibility.
+    """
+    state = state or {}
+    if state.get('mode') == 'applied':
+        return []
+    if diagnostic['code'] not in {'ASSET_NOT_FOUND', 'IMAGE_REFERENCE_MISSING'}:
+        return []
+    offers = state.get('offers', {})
+    offers = offers.items() if isinstance(offers, dict) else ((o['id'], o) for o in offers)
+    cells = {o.get('cell_id') for o in diagnostic.get('provenance', {}).get('origins', ())
+             if o.get('field') == 'image' and o.get('cell_id')}
+    return [(key, offer) for key, offer in offers
+            if offer.get('cell_id', offer.get('location', {}).get('cell_id')) in cells
+            and diagnostic.get('original') in {offer['reference'], offer['diagnostic']}
+            and offer.get('candidates')]
+
+
+def diagnostic_priority(diagnostic, state=None):
+    if diagnostic['severity'] != 'error':
+        return 3
+    matches = correction_offers(diagnostic, state)
+    cells = {o.get('cell_id') for o in diagnostic.get('provenance', {}).get('origins', ())
+             if o.get('field') == 'image' and o.get('cell_id')}
+    offered = {offer.get('cell_id', offer.get('location', {}).get('cell_id')) for _, offer in matches}
+    if cells and cells <= offered:
+        return 2
+    code = diagnostic['code']
+    if code == 'IMAGE_SLOT_UNSUPPORTED':
+        return 0  # Source role clarification; absence of suggestions is not this case.
+    if (diagnostic['category'] == 'source document'
+            and not code.startswith('ASSET_')
+            and code not in {'IMAGE_REFERENCE_MISSING', 'COMPILER_FAILURE'}):
+        return 0
+    return 1
+
+
+def present_report(data, success=False, failed=False, correction_state=None):
     data = data or {}
     items = []
+    navigation_counts = {}
     for diagnostic in data.get('diagnostics', ()):
         header, context = location(diagnostic)
         text = describe(diagnostic)
+        if success and data.get('errors') == 0 and diagnostic['code'] == 'IMAGE_USER_CONFIRMED':
+            text['correction'] = (text['correction'] or '').replace(
+                'The selected asset is included when this build succeeds.',
+                'The selected asset has been included in the compiled module.')
         evidence = data.get('visual_evidence', {}).get(diagnostic.get('original'))
         visual = visual_presentation(diagnostic, evidence) if evidence else None
         if visual:
             text['excerpt'] = None  # Reference is already in the problem/status.
             text['problem'] = visual['problem']
             text['correction'] = visual['correction']
+        from hashlib import sha256
+        identity = sha256(json.dumps(diagnostic, sort_keys=True, ensure_ascii=True).encode('utf-8')).hexdigest()[:24]
+        count = navigation_counts.get(identity, 0)
+        navigation_counts[identity] = count + 1
         items.append({**text, 'severity': diagnostic['severity'], 'header': header,
+                      'diagnostic': diagnostic,
+                      'navigation_id': 'diagnostic-' + identity + ('-' + str(count) if count else ''),
                       'context': context, 'technical': json.dumps(dict(diagnostic=diagnostic, visual_evidence=evidence) if evidence else diagnostic, indent=2, ensure_ascii=False),
                       'position': position(diagnostic),
+                      'priority': diagnostic_priority(diagnostic, correction_state),
+                      'offer_ids': [key for key, _ in correction_offers(diagnostic, correction_state)],
                       'visual': visual})
-    items.sort(key=lambda item: item['position'])  # Stable; unknown positions follow known ones.
+    items.sort(key=lambda item: (item['priority'], item['position']))
+    headings = ('Correct document errors in Word', 'Resolve asset and processing blockers',
+                'Review image corrections', 'Review warnings')
+    groups = [dict(id='diagnostic-group-' + str(priority), title=title, priority=priority,
+                   items=[item for item in items if item['priority'] == priority])
+              for priority, title in enumerate(headings)]
+    groups = [group for group in groups if group['items']]
     incomplete = None
     if data and not data.get('validation_complete', True):
         if any(d['code'] == 'COMPILER_FAILURE' for d in data.get('diagnostics', ())):
             incomplete = 'An unexpected failure prevented further processing. Only results from completed checks are available.'
         else:
             incomplete = 'Independent content was checked where possible. Invalid content could not undergo later checks, and compilation stopped before publication.'
-    return {'items': items, 'errors': data.get('errors', 0), 'warnings': data.get('warnings', 0),
+    return {'items': items, 'groups': groups,
+            'word_first': any(i['priority'] == 0 for i in items) and any(i['priority'] == 2 for i in items),
+            'asset_workflow': any(i['severity'] == 'error' and
+                                  i['diagnostic']['code'] in {'ASSET_NOT_FOUND', 'IMAGE_REFERENCE_MISSING', 'ASSET_AMBIGUOUS'}
+                                  for i in items),
+            'errors': data.get('errors', 0), 'warnings': data.get('warnings', 0),
             'module': data.get('module', {}), 'incomplete': incomplete,
             'meaningful_annotations': bool(items and data.get('annotation', {}).get('status') == 'available'
                                           and data.get('annotation', {}).get('comments', 0) > 0)}
@@ -232,6 +298,9 @@ def visual_presentation(diagnostic, evidence):
         correction = ('Update the original Word filename to ' + names + ' to prevent this warning in future compilations.')
         for candidate in candidates:
             candidate['label'] = 'Exact image match'
+    elif diagnostic['code'] == 'IMAGE_SLOT_UNSUPPORTED':
+        problem = 'This source structure does not establish an independently rendered image location.'
+        correction = 'Clarify the image location in the original Word document. A filename alone cannot add an unsupported runtime image role.'
     elif missing:
         problem = 'This image has a thumbnail but no filename.'
         correction = 'Compare the images, then enter the correct filename in the original Word image cell and recompile. Clarify the intended role of the image if needed.'
@@ -254,6 +323,7 @@ def visual_presentation(diagnostic, evidence):
         filename_suggestions = [label for label in labels.split('; ')
                                 if not any(c['relative_path'] in label for c in candidates)]
     return dict(evidence, candidates=candidates, recovered=recovered, missing=missing,
+                unsupported_slot=diagnostic['code'] == 'IMAGE_SLOT_UNSUPPORTED',
                 original=diagnostic.get('original'), problem=problem, correction=correction,
                 notices=notices, filename_suggestions=filename_suggestions,
                 classification='Exact image match' if recovered else evidence.get('classification'))

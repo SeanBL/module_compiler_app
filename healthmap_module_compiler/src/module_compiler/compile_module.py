@@ -242,6 +242,10 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
 
     report.completed.append('runtime generation')
     report.snapshot(mapping=module._source_map)
+    report.selection_module = module
+    if report.source_corrections:
+        from .source_image_slots import verify_corrections
+        verify_corrections(report, module)
     report.stage = 'asset validation'
     selections = validate_asset_inputs(module, assets_dir)
     report.completed.append('asset validation')

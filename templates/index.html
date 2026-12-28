@@ -24,10 +24,13 @@
         {% endif %}
       {% endwith %}
 
-      {% set view = present_diagnostics(diagnostic_report|default(none)) %}
+      {% set review = selection_review(build_id) if build_id else none %}
+      {% set view = present_diagnostics(diagnostic_report|default(none), success=build_success|default(false), correction_state=review) %}
       {% if build_success or build_failed or diagnostic_report %}
       <section class="results build-results" aria-labelledby="build-status">
         <h2 id="build-status">{% if build_success %}Module built successfully{% if view.warnings %} with warnings{% endif %}.{% elif view.errors %}Compilation is blocked{% else %}Build could not complete{% endif %}</h2>
+        {% if selection_error %}<p id="selection-feedback" tabindex="-1" role="alert" class="message error" data-error-target="{{ selection_error_target }}">{{ selection_error }}</p>{% endif %}
+        {% if view.module %}<p class="module-context">{{ view.module.module_title or 'Module' }}{% if view.module.module_id %} &middot; Module {{ view.module.module_id }}{% endif %}</p>{% endif %}
         {% if diagnostic_report and diagnostic_report.asset_summary %}
         {% set assets = diagnostic_report.asset_summary %}
         <section class="asset-summary" aria-label="Asset resolution">
@@ -38,43 +41,62 @@
           {% if assets.ambiguous %}<span>Ambiguous: {{ assets.ambiguous }}</span>{% endif %}
         </section>
         {% endif %}
-        {% if view.module %}<p class="module-context">{{ view.module.module_title or 'Module' }}{% if view.module.module_id %} &middot; Module {{ view.module.module_id }}{% endif %}</p>{% endif %}
         {% if view["items"] %}
         <p class="diagnostic-counts">{{ view.errors }} blocking error{{ '' if view.errors == 1 else 's' }} &middot; {{ view.warnings }} warning{{ '' if view.warnings == 1 else 's' }}</p>
         {% endif %}
         {% if view.incomplete %}<p class="validation-note">{{ view.incomplete }}</p>{% endif %}
         {% if build_success %}
         <div class="button-row module-actions">
-          <a class="secondary-btn" href="{{ url_for('preview_module', build_id=build_id) }}" target="_blank" rel="noopener">Preview Module</a>
+          <a class="primary-btn" href="{{ url_for('preview_module', build_id=build_id) }}" target="_blank" rel="noopener">Preview Module</a>
           <a class="primary-btn" href="{{ url_for('download_build', build_id=build_id) }}">Download ZIP</a>
         </div>
         {% endif %}
         {% if view["items"] %}
+        {% set guided = blocker_guidance(build_id) %}
+        {% if view.word_first %}<p class="message warning">Correct the document errors first. Uploading a revised module package requires image selections to be confirmed again.</p>{% endif %}
         <div class="diagnostic-documents">
           {% if annotated_available and view.meaningful_annotations %}
-          <h3>Diagnostic document</h3>
-          <p>The original Word document remains unchanged.</p>
-          <p>Open the diagnostic document in Microsoft Word. Select the Review tab, then use Next or Previous in the Comments section to move between comments.</p>
-          <div class="button-row">
-            <a class="secondary-btn" href="{{ url_for('preview_annotated', build_id=build_id) }}" target="_blank" rel="noopener">Preview Diagnostic Copy</a>
-            <a class="secondary-btn" href="{{ url_for('download_annotated', build_id=build_id) }}">Download Annotated Word Document</a>
-          </div>
-          <p class="note">Browser preview shows document content; use Microsoft Word for native comment navigation.</p>
-          {% elif diagnostic_report.annotation and diagnostic_report.annotation.status in ['unavailable', 'no_verified_locations'] %}
-          <p>No safely annotated Word copy is available. Use the detailed report.</p>
+          <p class="note">In Word, use Review &rarr; Comments to locate issues.</p>
+          {% else %}
+          <p>No safely annotated Word copy is available. Use the diagnostics below or the Technical report.</p>
           {% endif %}
-          <a class="report-download" href="{{ url_for('download_diagnostics', build_id=build_id) }}">Download detailed diagnostic report</a>
         </div>
         <div class="button-row diagnostic-toolbar" aria-label="Diagnostic display controls">
+          {% if annotated_available and view.meaningful_annotations %}
+          <a class="{{ 'secondary-btn' if build_success or guided.ready else 'primary-btn' }}" href="{{ url_for('download_annotated', build_id=build_id) }}">Download Annotated Word Document</a>
+          {% endif %}
+          {% if guided.targets %}<a class="secondary-btn" data-next-unresolved href="#{{ guided.first }}">Next unresolved issue</a>{% endif %}
           <button type="button" class="secondary-btn" data-diagnostic-action="expand" aria-controls="diagnostic-list">Expand All</button>
           <button type="button" class="secondary-btn" data-diagnostic-action="collapse" aria-controls="diagnostic-list">Collapse All</button>
         </div>
-        <div id="diagnostic-list">
-          {% set review = selection_review(build_id) %}
-          {% include '_selection_summary.html' %}
+        <script type="application/json" id="blocker-navigation">{{ guided.targets|map(attribute='id')|list|tojson }}</script>
+        {% if view.asset_workflow %}
+        <details class="asset-workflow"><summary>Asset correction help</summary>
+          <p>Unreliable or missing visual suggestions do not establish that the correct asset is absent. If it exists in the available directories, confirm an eligible candidate below.</p>
+          {% set shared_enabled = review.shared_enabled if review and review.shared_enabled is defined else library_settings.enabled %}
+          {% set shared_error = review.shared_error if review and review.shared_error is defined else library_error %}
+          {% if shared_enabled and not shared_error %}
+          {% if review %}
+          <p>If the asset must be added to the enabled shared library, add it there and use Refresh suggestions without another module upload. Eligible unchanged confirmations are retained; changed candidates require renewed confirmation.</p>
+          {% else %}
+          <p>If the asset belongs in the enabled shared library, add it there. This build has no Refresh suggestions controls; upload the module again to recheck available assets.</p>
+          {% endif %}
+          {% elif shared_error %}
+          <p>The shared library is unavailable for this build. Restore access or correct its settings, then upload the module again to use the library.</p>
+          {% else %}
+          <p>The shared library is disabled for this build. Refresh suggestions cannot discover shared-library additions while it is disabled. To use it, enable the library and upload the module again.</p>
+          {% endif %}
+          <p>If the asset must be added to the uploaded package, update the source assets folder, recreate the ZIP and upload it again. Selections do not automatically transfer to a new upload. Complete changes requiring a revised ZIP before confirming numerous images.</p>
+        </details>
+        {% endif %}
+        <div id="diagnostic-list" data-build-id="{{ build_id }}">
           {% from '_selection_controls.html' import comparison with context %}
-          {% for item in view["items"] %}
-          <details class="diagnostic diagnostic-{{ item.severity }}" {% if loop.first %}open{% endif %}>
+          {% for group in view.groups %}
+          {% if group.priority == 2 %}{% include '_selection_summary.html' %}{% endif %}
+          <details id="{{ group.id }}" class="diagnostic-group" {% if loop.first %}open{% endif %}>
+            <summary><strong>{{ group.title }}</strong> <span>({{ group["items"]|length }})</span></summary>
+          {% for item in group["items"] %}
+          <details id="{{ item.navigation_id }}" class="diagnostic diagnostic-{{ item.severity }}" {% if loop.first %}open{% endif %}>
             <summary>
               <span class="severity">{{ item.severity|capitalize }}</span>
               <span class="diagnostic-heading"><strong>{{ item.title }}</strong><span>{{ item.header }}</span>{% if item.context %}<small>{{ item.context }}</small>{% endif %}</span>
@@ -88,7 +110,7 @@
               <section class="visual-evidence" aria-label="Visual image comparison">
                 {% if item.visual.candidates|length != 1 %}<p><strong>{{ item.visual.classification }}</strong></p>{% endif %}
                 {% set slots = namespace(groups=[]) %}
-                {% if review and review.mode != 'applied' %}{% for offer in review.offers %}{% if offer.reference == item.visual.original or offer.diagnostic == item.visual.original %}{% set slots.groups = slots.groups + [offer] %}{% endif %}{% endfor %}{% endif %}
+                {% if review and review.mode != 'applied' %}{% for offer in review.offers %}{% if offer.id in item.offer_ids %}{% set slots.groups = slots.groups + [offer] %}{% endif %}{% endfor %}{% endif %}
                 {% if slots.groups %}
                 {% for offer in slots.groups %}{{ comparison(offer, review) }}{% endfor %}
                 {% else %}
@@ -104,17 +126,22 @@
                 {% if item.visual.additional %}<p>{{ item.visual.additional }} additional candidates are recorded. Display truncation does not resolve ambiguity.</p>{% endif %}
                 {% if not slots.groups %}{% for notice in item.visual.notices %}<p>{{ notice }}</p>{% endfor %}{% endif %}
                 {% if item.visual.recovered %}<p>The recovered asset has been included in the compiled module. No further correction is required for this build.</p>{% endif %}
-                {% if slots.groups %}<p>Compare the images and select the correct asset. Confirmed selections will be applied when you recompile.</p><p class="note">You can also correct the filename in the original Word document and upload the revised package.</p>{% else %}
+                {% if slots.groups %}<p>Compare the images and select the correct asset.</p>{% else %}
                 <p><strong>{{ 'Recommended source correction' if item.visual.recovered else 'How to fix' }}:</strong> {{ item.correction }}</p>{% endif %}
                 {% if item.visual.filename_suggestions %}<p>Other filename suggestions (name similarity only): {{ item.visual.filename_suggestions|join('; ') }}</p>{% endif %}
-                {% if not item.visual.recovered %}<p>Suggestions are optional recommendations. If none of the suggested images is correct, locate the intended asset in your uploaded package{% if library_settings.enabled %} or Shared Asset Library{% endif %}. Add it if necessary, then enter its correct filename in the original Word document and recompile.</p>{% endif %}
               </section>
               {% endif %}
               <details class="technical-details"><summary>Technical details</summary><pre>{{ item.technical }}</pre></details>
             </div>
           </details>
           {% endfor %}
+          </details>
+          {% endfor %}
         </div>
+        {% if not view["items"]|selectattr('priority', 'equalto', 2)|list %}{% include '_selection_summary.html' %}{% endif %}
+        <details class="technical-report"><summary>Technical report</summary>
+          <a class="report-download" href="{{ url_for('download_diagnostics', build_id=build_id) }}">Download detailed diagnostic report</a>
+        </details>
         {% endif %}
       </section>
       {% endif %}
@@ -173,5 +200,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='diagnostic_navigation.js') }}"></script>
 </body>
 </html>

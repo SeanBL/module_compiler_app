@@ -248,6 +248,9 @@ body {
 .diagnostic { margin: 12px 0; border: 1px solid #cbd5df; border-left: 4px solid #52606d; border-radius: 8px; }
 .diagnostic-error { border-left-color: #a61b1b; }
 .diagnostic-warning { border-left-color: #946000; }
+.diagnostic-group { margin: 16px 0; min-width: 0; }
+.diagnostic-group > summary { cursor: pointer; padding: 12px 0; }
+.asset-workflow { line-height: 1.5; overflow-wrap: anywhere; }
 .diagnostic > summary { cursor: pointer; padding: 16px; display: list-item; }
 .diagnostic-heading { display: inline; }
 .diagnostic-heading > span, .diagnostic-heading > small { display: block; margin: 6px 0 0 20px; color: #52606d; }
@@ -294,3 +297,15 @@ summary:focus-visible, button:focus-visible, a:focus-visible { outline: 3px soli
 .removal-btn { color: #8c1717; }
 .candidate-card .secondary-btn, .correction-review .secondary-btn { white-space: normal; }
 .selection-slot { margin-block: 1rem; }
+[data-navigation-target], #correction-review { scroll-margin-top: 1rem; }
+[data-navigation-target]:focus-visible { outline: 3px solid #1756a9; outline-offset: 3px; }
+.diagnostic-toolbar { position: sticky; top: 0; z-index: 2; padding: .5rem; background: #fff; border-bottom: 1px solid #e5e7eb; }
+.diagnostic-documents { padding: .75rem 0; background: transparent; }
+.technical-report { margin-top: 1rem; }
+.technical-report summary { cursor: pointer; color: #52606d; }
+.button-row { flex-wrap: wrap; }
+button:disabled { opacity: .65; cursor: wait; }
+#selection-feedback:focus-visible { outline: 3px solid #1756a9; }
+.diagnostic-body { overflow-wrap: anywhere; }
+.selection-review-list li > span { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
+.diagnostic-toolbar .primary-btn, .diagnostic-toolbar .secondary-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

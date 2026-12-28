@@ -5,8 +5,8 @@
 {%- endmacro %}
 
 {% macro comparison(offer, review) %}
-<section class="selection-slot" id="slot-{{ offer.id }}" aria-label="Image selection for {{ offer.header }}">
-  <p class="note">{{ offer.header }} · Word table {{ offer.location.table + 1 }}, row {{ offer.location.row + 1 }}</p>
+<section class="selection-slot" id="slot-{{ offer.id }}" aria-label="Image selection for {{ offer.header }} · {{ offer.role_label }}">
+  <p class="note" id="{{ offer.navigation_id }}" data-navigation-target tabindex="-1">{{ offer.header }} · {{ offer.role_label }} · Word table {{ offer.location.table + 1 }}, row {{ offer.location.row + 1 }}</p>
   <div class="visual-comparison">
     <figure><img src="{{ url_for('visual_preview', build_id=review.build_id, artifact_id=offer.thumbnail) }}" alt="Original Word thumbnail"><figcaption>Original Word thumbnail</figcaption></figure>
     {% for candidate in offer.candidates %}

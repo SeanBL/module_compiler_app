@@ -21,6 +21,8 @@ class Recovery:
         self.report, self.index = report, index
         self.thumbnails = report.inventory.thumbnails
         self.inventory = self.thumbnails.data(report.source_map)
+        from .source_image_slots import inventory_slots
+        self.slots = inventory_slots(self.inventory, report.selection_module) if hasattr(report, 'selection_module') else {}
         self.matcher = vm.VisualMatcher(index, uploaded)
         self.records = {}
         self.expected = {}
@@ -188,6 +190,7 @@ class Recovery:
         (directory / 'results.json').write_text(json.dumps(dict(records=self.records,
             content_results=self.matcher.matches, issues=self.matcher.issues,
             statistics=dict(self.matcher.stats)), indent=2), encoding='utf-8')
+        (directory / 'source_slots.json').write_text(json.dumps(self.slots, indent=2), encoding='utf-8')
 
 
 def missing_references(report, index, uploaded):
@@ -197,6 +200,25 @@ def missing_references(report, index, uploaded):
     for cell in inventory['image_cells']:
         if cell['origin']['cell_id'] in getattr(report, 'source_corrections', {}):
             continue
+        if cell['references'] and cell['occurrence_ids'] and len(cell['owners']) == 1:
+            from .compile_module import collect_image_references
+            references = [r['candidate'] for r in cell['references']]
+            unused = [r for r in references if not index.choose(r) and
+                      r not in collect_image_references(report.selection_module)] if hasattr(report, 'selection_module') else []
+            explained = any(o.cell_id == cell['origin']['cell_id'] for d in report.items
+                            if d.severity == 'error' for o in d.provenance.origins)
+            if unused and not explained and not any(index.choose(r) for r in references):
+                owner = cell['owners'][0]
+                key = 'unsupported:' + cell['origin']['cell_id']
+                recovery = session(report, index, uploaded)
+                evidence, _ = recovery.inspect(cell)
+                recovery.records[key] = evidence
+                recovery.persist()
+                report.add('IMAGE_SLOT_UNSUPPORTED', 'This image cannot be assigned to an existing rendered image slot.',
+                    category='asset', original=key,
+                    provenance=Provenance((SourceLocation(**cell['origin']),), owner['source_slide_id'], owner['header'], owner['slide_type']),
+                    correction='Clarify the image location in Word. This source structure does not establish an independent runtime image field.')
+                report.source_map.setdefault('rejected_image_cells', {})[key] = dict(kind='unresolved')
         if not cell['missing_reference'] or not cell['occurrence_ids'] or not cell['owners']:
             continue
         key = 'missing:' + cell['origin']['cell_id']
