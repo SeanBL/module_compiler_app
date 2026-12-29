@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import shutil
 import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -7,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from docx import Document
 from module_compiler.image_selections import read_json
-from module_compiler.source_export import export, access, revise, download_filename
+from module_compiler.source_export import export, access, revise, download_filename, filesystem_path, download_path
 import test_image_selections as fixtures
 
 
@@ -198,6 +200,8 @@ class ExportTests(unittest.TestCase):
         self.save()
         html=c.client.get('/corrections/origin').get_data(as_text=True)
         self.assertIn('class="primary-btn">Download Revised Source Package</button>',html)
+        self.assertIn('data-source-export-status',html)
+        self.assertIn('source_export.js',html)
         self.assertIn('update its asset folder',html)
         self.assertIn('class="secondary-btn">Recompile Module</button>',html)
         data=read_json(c.root,'diagnostics.json')
@@ -226,6 +230,155 @@ class ExportTests(unittest.TestCase):
         permission=access(child)
         response=c.client.post('/source-export/'+child.name,data=dict(csrf=permission['csrf'],revision=permission['revision']))
         self.assertIn('REVISED_SOURCE_NOT_FOR_RELEASE_123_Isolation.zip',c.client.get(response.location).headers['Content-Disposition'])
+
+
+    def test_filesystem_and_verification_failures_have_distinct_feedback(self):
+        c=self.c;c.build();self.save();state=c.state()
+        url='/source-export/origin'
+        fields=dict(csrf=state['csrf'],revision=state['revision'])
+        with patch('module_compiler.source_export.export',side_effect=OSError('private filesystem path')):
+            response=c.client.post(url,data=fields,headers={'Accept':'application/json'})
+            self.assertEqual(response.status_code,503)
+            self.assertIn('file could not be read or written',response.json['error'])
+            self.assertNotIn('private filesystem path',response.json['error'])
+            self.assertNotIn('snapshot could not be verified',response.json['error'])
+            response=c.client.post(url,data=fields,follow_redirects=True)
+            self.assertIn('file could not be read or written',response.get_data(as_text=True))
+        with patch('module_compiler.source_export.export',side_effect=ValueError('Confirmed snapshot changed')):
+            response=c.client.post(url,data=fields,headers={'Accept':'application/json'})
+            self.assertEqual(response.status_code,409)
+            self.assertIn('Confirmed snapshot changed',response.json['error'])
+        with patch('module_compiler.source_export.export',side_effect=ValueError(r'\\?\C:\private is outside boundary')):
+            response=c.client.post(url,data=fields,headers={'Accept':'application/json'})
+            self.assertEqual(response.status_code,409)
+            self.assertNotIn('private',response.json['error'])
+            self.assertNotIn('\\\\?\\',response.json['error'])
+        response=c.client.post(url,data=dict(fields,csrf='bad'),headers={'Accept':'application/json'})
+        self.assertEqual(response.status_code,409)
+        self.assertFalse((c.root/'selection.lock').exists())
+
+
+@unittest.skipUnless(os.name=='nt','Windows filesystem regression')
+class LongPathExportTests(unittest.TestCase):
+    setUp=ExportTests.setUp
+    save=ExportTests.save
+
+    def retained_archive(self, unsafe=None):
+        from hashlib import sha256
+        from module_compiler.image_selections import write_json
+        c=self.c;c.build();self.save()
+        context=read_json(c.root,'selection_context.json')
+        data=io.BytesIO()
+        self.extra='original module layout/assets/'+'long authored name '*6+'.txt'
+        with zipfile.ZipFile(data,'w',zipfile.ZIP_DEFLATED) as z:
+            z.write(c.root/context['document'],'original module layout/source.docx')
+            for kind in ('assets','resources'):
+                for path in (c.root/'work/input'/kind).rglob('*'):
+                    if path.is_file():z.write(path,'original module layout/'+kind+'/'+path.relative_to(c.root/'work/input'/kind).as_posix())
+            z.writestr(self.extra,b'unchanged original extra')
+            if unsafe=='traversal':z.writestr('../escape.txt',b'escape')
+            if unsafe=='symlink':
+                entry=zipfile.ZipInfo('original module layout/link');entry.create_system=3
+                entry.external_attr=0o120777<<16;z.writestr(entry,'outside')
+        (c.root/'upload').mkdir(exist_ok=True)
+        (c.root/'upload/upload.zip').write_bytes(data.getvalue())
+        context['upload_hash']=sha256(data.getvalue()).hexdigest()
+        write_json(c.root,'selection_context.json',context)
+        # Published ZIP/record paths exceed 260, not just extracted member paths.
+        parent=c.f.builds/('x'*(200-len(str(c.f.builds))-8))
+        target=parent/'origin'
+        self.addCleanup(shutil.rmtree,filesystem_path(parent))
+        shutil.copytree(c.root,filesystem_path(target))
+        c.root=target
+        return data.getvalue()
+
+    def post(self):
+        import app
+        c=self.c;state=access(c.root)
+        with patch.object(app,'BUILD_DIR',c.root.parent):
+            return c.client.post('/source-export/origin',data=dict(csrf=state['csrf'],revision=state['revision']),headers={'Accept':'application/json'})
+
+    def test_long_extraction_publication_download_and_integrity(self):
+        import app
+        original=self.retained_archive();c=self.c
+        response=self.post();self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+        self.assertEqual(set(response.json),{'download_url'})
+        self.assertNotIn('\\\\?\\',response.get_data(as_text=True))
+        identity=response.json['download_url'].rsplit('/',1)[-1]
+        path=download_path(c.root,identity)
+        self.assertGreater(len(str(path).removeprefix('\\\\?\\')),260)
+        with patch.object(app,'BUILD_DIR',c.root.parent):
+            downloaded=c.client.get(response.json['download_url'])
+            self.assertEqual(downloaded.status_code,200)
+            self.assertNotIn('\\\\?\\',str(downloaded.headers))
+            blob=downloaded.data;downloaded.close()
+        with zipfile.ZipFile(io.BytesIO(original)) as old,zipfile.ZipFile(io.BytesIO(blob)) as new:
+            self.assertEqual(new.read(self.extra),old.read(self.extra))
+            self.assertTrue(all(not n.startswith(('/', '\\')) and '\\' not in n for n in new.namelist()))
+            self.assertEqual(Document(io.BytesIO(new.read('original module layout/source.docx'))).tables[0].cell(2,1).text,'picture.png')
+        path.write_bytes(b'tampered')
+        with patch.object(app,'BUILD_DIR',c.root.parent):
+            self.assertEqual(c.client.get(response.json['download_url']).status_code,404)
+        self.assertFalse(list(filesystem_path(c.root/'source_exports').glob('.pending-*')))
+
+    def test_long_failure_cleanup_and_previous_publication_preserved(self):
+        from hashlib import sha256
+        self.retained_archive();c=self.c
+        response=self.post();identity=response.json['download_url'].rsplit('/',1)[-1]
+        previous=download_path(c.root,identity);digest=sha256(previous.read_bytes()).hexdigest()
+        replace=Path.replace;write_bytes=Path.write_bytes
+        def fail_publication(path,target):
+            if path.name.startswith('.pending-'):raise OSError('publication failed')
+            return replace(path,target)
+        def fail_extraction(path,data):
+            if path.name==Path(self.extra).name:
+                self.assertGreater(len(str(path).removeprefix('\\\\?\\')),260)
+                raise OSError('long extraction failed')
+            return write_bytes(path,data)
+        failures=[patch.object(Path,'write_bytes',fail_extraction),
+                  patch('module_compiler.source_export.revise',side_effect=OSError('after long extraction')),
+                  patch.object(Path,'replace',fail_publication)]
+        for failure in failures:
+            with self.subTest(failure=failure),failure:
+                response=self.post()
+                self.assertEqual(response.status_code,503)
+            root=filesystem_path(c.root/'source_exports')
+            self.assertEqual([p.name for p in root.iterdir()],[identity])
+            self.assertEqual(sha256(previous.read_bytes()).hexdigest(),digest)
+            self.assertFalse(filesystem_path(c.root/'selection.lock').exists())
+        self.assertEqual(self.post().status_code,200)
+
+    def test_long_confirmed_snapshot_tampering_is_rejected(self):
+        self.retained_archive();c=self.c
+        state=read_json(filesystem_path(c.root),'image_selections.json')
+        selected=next(iter(state['confirmed'].values()))
+        filesystem_path(c.root/selected['snapshot']).write_bytes(b'changed snapshot')
+        response=self.post()
+        self.assertEqual(response.status_code,409)
+        self.assertIn('snapshot changed',response.json['error'])
+        self.assertFalse(filesystem_path(c.root/'source_exports').exists())
+
+    def test_long_archive_still_rejects_traversal(self):
+        self.retained_archive(unsafe='traversal')
+        with self.assertRaisesRegex(ValueError,'Unsafe or ambiguous'):
+            export(self.c.root,lambda name:self.c.root.parent/name)
+        self.assertFalse(list(filesystem_path(self.c.root/'source_exports').iterdir()))
+
+    def test_long_archive_still_rejects_symlink_entry(self):
+        self.retained_archive(unsafe='symlink')
+        with self.assertRaisesRegex(ValueError,'Unsafe or ambiguous'):
+            export(self.c.root,lambda name:self.c.root.parent/name)
+        self.assertFalse(list(filesystem_path(self.c.root/'source_exports').iterdir()))
+
+    def test_internal_paths_keep_containment_and_namespaces(self):
+        from module_compiler.visual_matching import safe_path
+        root=filesystem_path(self.c.f.root)
+        self.assertEqual(filesystem_path(root),root)
+        self.assertEqual(str(filesystem_path(r'\\server\share\folder')),r'\\?\UNC\server\share\folder')
+        with self.assertRaises(ValueError):filesystem_path(r'\\.\PhysicalDrive0')
+        with self.assertRaises(ValueError):filesystem_path(r'\\?\GLOBALROOT\Device')
+        with self.assertRaises(ValueError):safe_path(root,filesystem_path(self.c.f.root/'..'/'escape'))
+        with self.assertRaises(ValueError):safe_path(root,filesystem_path(self.c.f.root.parent/'outside'))
 
 
 class DownloadFilenameTests(unittest.TestCase):

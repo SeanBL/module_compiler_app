@@ -6,9 +6,11 @@
 {% for item in view["items"] if item.priority == 1 and item.diagnostic.code in ['ASSET_NOT_FOUND', 'ASSET_AMBIGUOUS', 'ASSET_OUTPUT_COLLISION', 'ASSET_DUPLICATE_STEM', 'IMAGE_REFERENCE_MISSING'] %}{% set package_edits.needed = true %}{% endfor %}
 {% set export_primary = export and not build_success and not guided.ready and (word_edits or package_edits.needed) %}
 {% macro export_button() %}
-{% if export %}<form method="post" action="{{ url_for('create_source_export', build_id=build_id) }}">
+{% if export %}<form method="post" data-source-export action="{{ url_for('create_source_export', build_id=build_id) }}">
 <input type="hidden" name="csrf" value="{{ export.csrf }}"><input type="hidden" name="revision" value="{{ export.revision }}">
 <button class="{{ 'primary-btn' if export_primary else 'secondary-btn' }}">Download Revised Source Package</button>
+<span role="status" aria-live="polite" data-source-export-status></span>
+<a class="secondary-btn" data-source-export-download hidden>Download generated source package</a>
 <p class="note">{{ 'Not a distributable module.' if export_primary else 'Save confirmed image corrections for further editing. Not a distributable module.' }}</p></form>{% endif %}
 {% endmacro %}
 <section id="correction-review" tabindex="-1" class="correction-review" aria-label="Image correction review">

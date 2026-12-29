@@ -18,6 +18,7 @@ from flask import (
     abort,
     g,
     session,
+    jsonify,
 )
 from werkzeug.utils import secure_filename
 
@@ -575,43 +576,46 @@ def download_diagnostics(build_id):
 
 @app.post('/source-export/<build_id>')
 def create_source_export(build_id):
-    from module_compiler.source_export import access, export
+    from module_compiler.source_export import access, export, filesystem_path
     from werkzeug.exceptions import HTTPException
     from module_compiler.image_selections import locked
     build = selection_build(build_id)
+    wants_json = request.accept_mimetypes.best == 'application/json'
     try:
-        with locked(build):
+        with locked(filesystem_path(build)):
             permission = access(build)
             if not permission:
                 abort(409)
             browser_guard(permission)
             identity = export(build, selection_build)
-        return redirect(url_for('download_source_export', build_id=build_id, export_id=identity))
+        download_url = url_for('download_source_export', build_id=build_id, export_id=identity)
+        return jsonify(download_url=download_url) if wants_json else redirect(download_url)
     except HTTPException:
         raise
     except Exception as error:
         record_failure(build, 'revised source export')
-        flash('Source export failed: ' + (str(error) if isinstance(error, ValueError) else
-              'The source or snapshot could not be verified. Review the inputs and try again.'), 'error')
+        if isinstance(error, OSError):
+            message = 'A file could not be read or written. Check available disk space and folder access, then try again.'
+        elif isinstance(error, ValueError) and '\\\\?\\' not in str(error):
+            message = str(error)
+        else:
+            message = 'The source or snapshot could not be verified. Review the inputs and try again.'
+        message = 'Source export failed: ' + message
+        if wants_json:
+            return jsonify(error=message), 503 if isinstance(error, OSError) else 409
+        flash(message, 'error')
         return redirect(url_for('review_corrections', build_id=build_id, _anchor='correction-review'))
 
 
 @app.get('/source-export/<build_id>/<export_id>')
 def download_source_export(build_id, export_id):
-    from hashlib import sha256
-    from module_compiler.image_selections import read_json
-    from module_compiler.visual_matching import read_local, safe_path
+    from module_compiler.source_export import download_path, download_filename
     browser_guard()
     build = selection_build(build_id)
     if not re.fullmatch(r'[a-f0-9]{32}', export_id):
         abort(404)
     try:
-        directory = safe_path(build, build/'source_exports'/export_id)
-        record = read_json(directory, 'record.json')
-        path = safe_path(build, directory/'revised_source.zip')
-        if record['origin'] != build_id or sha256(read_local(build, path, 512*1024*1024)).hexdigest() != record['zip_hash']:
-            abort(404)
-        from module_compiler.source_export import download_filename
+        path = download_path(build, export_id)
         return send_file(path, as_attachment=True, download_name=download_filename((load_report(build) or {}).get('module')), mimetype='application/zip')
     except (OSError, ValueError, KeyError):
         abort(404)

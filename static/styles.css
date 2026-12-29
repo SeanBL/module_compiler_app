@@ -124,6 +124,10 @@ body {
   background: #dfe7ee;
 }
 
+[data-source-export-download][hidden] { display: none; }
+[data-source-export-status]:not(:empty) { display: block; margin: 8px 0; }
+[data-source-export] button:disabled { opacity: .65; cursor: wait; }
+
 .messages {
   margin-bottom: 18px;
 }

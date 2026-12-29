@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 import json
+import os
 import re
 import secrets
 import shutil
@@ -19,6 +20,39 @@ from .source_image_slots import inventory_slots
 from .asset_resolution import AssetIndex
 from .diagnostics import DiagnosticReport
 from .compile_module import normalize_filename
+
+
+def filesystem_path(path):
+    """Internal export I/O path; never use this as an archive or display name.
+
+    Do not resolve or normalize away '..': safe_path must still inspect lexical
+    containment and every reparse point before reading retained material.
+    """
+    path = Path(path).absolute()
+    if os.name != 'nt':
+        return path
+    value = str(path)
+    if value.upper().startswith('\\\\?\\UNC\\') or re.match(r'^\\\\\?\\[A-Za-z]:\\', value):
+        return path
+    if value.startswith(('\\\\?\\', '\\\\.\\')):
+        raise ValueError('Unsupported filesystem namespace.')
+    if value.startswith('\\\\'):
+        return Path('\\\\?\\UNC\\' + value[2:])
+    return Path('\\\\?\\' + value)
+
+
+def download_path(build, identity):
+    """Verify the published record and bytes, returning only an internal path."""
+    if not re.fullmatch(r'[a-f0-9]{32}', identity):
+        raise ValueError('Invalid source export identity.')
+    build = filesystem_path(build)
+    directory = safe_path(build, build/'source_exports'/identity)
+    record = read_json(directory, 'record.json')
+    path = safe_path(build, directory/'revised_source.zip')
+    if (record['origin'] != build.name
+            or sha256(read_local(build, path, 512*1024*1024)).hexdigest() != record['zip_hash']):
+        raise ValueError('Published source export identity changed.')
+    return path
 
 
 def download_filename(metadata=None):
@@ -47,6 +81,7 @@ def download_filename(metadata=None):
 
 
 def applied(build):
+    build = filesystem_path(build)
     if not (build/'confirmed_corrections.json').is_file() or not (build/'module_output.zip').is_file():
         return None
     data = read_json(build, 'confirmed_corrections.json')
@@ -58,6 +93,7 @@ def applied(build):
 
 
 def access(build):
+    build = filesystem_path(build)
     immutable = applied(build)
     if immutable:
         name = 'source_export_access.json'
@@ -69,12 +105,13 @@ def access(build):
 
 
 def evidence(build, resolve):
+    build = filesystem_path(build)
     immutable = applied(build)
     context = read_json(build, 'selection_context.json')
     validate_input(build, dict(origin=build.name, document_hash=context['document_hash']))
     if immutable:
-        origin = resolve(immutable['origin'])
-        corrections = [dict(c, blob=read_local(build, Path(c['path']))) for c in immutable['corrections'].values()]
+        origin = filesystem_path(resolve(immutable['origin']))
+        corrections = [dict(c, blob=read_local(build, filesystem_path(c['path']))) for c in immutable['corrections'].values()]
         if any(c['document_hash'] != context['document_hash'] for c in corrections):
             raise ValueError('Applied corrections do not belong to this original document.')
         revision = immutable['revision']
@@ -178,8 +215,14 @@ def revise(blob, corrections):
 from .storage_coord import operation
 
 
-@operation
 def export(build, resolve):
+    # Convert before lease acquisition as well as before package I/O. The
+    # wrapper also handles immutable origin builds without rewriting manifests.
+    return _export(filesystem_path(build), lambda name: filesystem_path(resolve(name)))
+
+
+@operation
+def _export(build, resolve):
     context, corrections, revision, inventory = evidence(build, resolve)
     root = build/'source_exports'; root.mkdir(exist_ok=True)
     safe_path(build, root)
@@ -219,7 +262,8 @@ def export(build, resolve):
             assets=package/'assets';shutil.copytree(build/'work/input/assets',assets)
             shutil.copytree(build/'work/input/resources',package/'resources')
         assets.mkdir(exist_ok=True)
-        before=AssetIndex(assets,Path(context['shared']) if context['shared'] else None,normalize_filename,DiagnosticReport(work))
+        shared = filesystem_path(context['shared']) if context['shared'] else None
+        before=AssetIndex(assets,shared,normalize_filename,DiagnosticReport(work))
         corrected_cells={c['cell_id'] for c in corrections}
         unaffected={r['candidate'] for cell in inventory['image_cells'] if cell['origin']['cell_id'] not in corrected_cells for r in cell['references']}
         def resolution(index, ref):
@@ -238,7 +282,7 @@ def export(build, resolve):
             if path.exists() and path.read_bytes()!=c['blob']: raise ValueError('Selected filename collision; give assets unique names.')
             if stem in occupied and occupied[stem]!=path: raise ValueError('Normalized output-name collision; rename the conflicting asset.')
             path.write_bytes(c['blob']); occupied[stem]=path;c['export_name']=name
-        after=AssetIndex(assets,Path(context['shared']) if context['shared'] else None,normalize_filename,DiagnosticReport(work))
+        after=AssetIndex(assets,shared,normalize_filename,DiagnosticReport(work))
         if any(resolution(after,ref)!=value for ref,value in old.items()): raise ValueError('Adding selected assets would redirect another reference; rename conflicting source assets.')
         for c in corrections:
             if resolution(after,c['export_name'])!=[c['content_id']]: raise ValueError('Revised filename does not resolve uniquely to its approved snapshot.')

@@ -1,4 +1,15 @@
-# HealthMAP Module Compiler 1.2.0
+# HealthMAP Module Compiler 1.2.1
+
+- Fix revised source export on Windows when staging paths exceed 260 characters,
+  without registry changes or shortened asset filenames. Existing verification,
+  package layout and atomic publication safeguards remain intact.
+- Distinguish filesystem read/write failures from source or snapshot verification errors.
+- Show export processing feedback and prevent duplicate submissions during generation.
+
+Validated against the retained PFA training package and its two confirmed image selections.
+Manual acceptance passed: the operator downloaded the revised PFA source package using RC1.
+
+## HealthMAP Module Compiler 1.2.0
 
 - Compile safely in isolated working builds with validation before module publication.
 - Find problems through structured diagnostics, annotated Word downloads and guided
