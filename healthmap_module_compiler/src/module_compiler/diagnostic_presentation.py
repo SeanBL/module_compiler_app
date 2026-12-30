@@ -140,6 +140,13 @@ def describe(diagnostic):
     elif code == 'ASSET_PROCESSING_FAILED':
         title = 'Image processing error'
         excerpt = d.get('original')
+    elif code in ('IMAGE_INPUT_LIMIT', 'IMAGE_ANIMATION_LIMIT',
+                  'IMAGE_ANIMATION_UNSUPPORTED', 'SVG_UNSAFE'):
+        title = {'IMAGE_INPUT_LIMIT': 'Image exceeds source safety limits',
+                 'IMAGE_ANIMATION_LIMIT': 'Animation exceeds safety limits',
+                 'IMAGE_ANIMATION_UNSUPPORTED': 'Animation cannot be preserved',
+                 'SVG_UNSAFE': 'Unsafe or unsupported SVG image'}[code]
+        excerpt = d.get('original')
     if code in ('QUIZ_QUESTION_INVALID', 'QUIZ_ANSWER_INVALID') and title != 'Missing correct answer':
         desired = 'answer' if code == 'QUIZ_ANSWER_INVALID' else 'question'
         source = next((o.get('text') for o in p.get('origins', ())

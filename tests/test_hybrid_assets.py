@@ -175,7 +175,7 @@ class HybridAssetsTests(unittest.TestCase):
 
     def test_index_once_refresh_and_thousand_unused_files(self):
         for i in range(1005):
-            (self.shared / (str(i) + '.svg')).write_text('<svg/>')
+            (self.shared / (str(i) + '.svg')).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>')
         self.document('1000', '1000', 'picture')
         real_walk = os.walk
         with patch('module_compiler.asset_resolution.os.walk', wraps=real_walk) as walk:

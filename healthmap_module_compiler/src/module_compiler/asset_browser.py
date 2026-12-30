@@ -5,11 +5,13 @@ import secrets
 import threading
 from PIL import Image
 from .image_selections import read_json, write_json
-from .visual_matching import read_local, safe_path, _decode
+from .visual_matching import read_local, safe_path
+from .image_validation import decode_static_preview as _decode
 from .source_image_slots import inventory_slots
 
 RASTER = {'.png', '.jpg', '.jpeg', '.webp', '.gif'}
-DECODERS = threading.BoundedSemaphore(3)
+# Full accepted masters can reach 20 MP. Decode one gallery preview at a time.
+DECODERS = threading.BoundedSemaphore(1)
 
 
 def publish_slots(report, index):

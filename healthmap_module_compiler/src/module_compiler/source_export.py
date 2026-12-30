@@ -14,7 +14,8 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from .image_selections import read_json, write_json, validate_input
-from .visual_matching import read_local, safe_path, _decode
+from .visual_matching import read_local, safe_path
+from .image_validation import decode_static_preview as _decode
 from .models.provenance import WordSourceIndex
 from .source_image_slots import inventory_slots
 from .asset_resolution import AssetIndex

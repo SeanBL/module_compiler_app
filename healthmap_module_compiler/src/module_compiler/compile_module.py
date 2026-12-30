@@ -8,14 +8,15 @@ import shutil
 import tempfile
 import os
 from .build_workspace import create_build, record_failure
-from .diagnostics import CURRENT, DiagnosticReport
+from .diagnostics import CURRENT, DiagnosticReport, CompilationBlocked
 from .models.provenance import Provenance, SourceLocation
 
 from .stage1.structural_extractor import extract_raw_slides
 from .stage2.normalize import normalize_slides
 from .stage2_5.final_quiz_builder import build_final_quiz
 from .runtime_builder import build_module
-from .utils.image_utils import convert_to_webp
+from .utils.image_utils import convert_to_webp, copy_validated_image
+from .image_validation import RESOURCE_IMAGE_EXTENSIONS
 from .utils.video_utils import (
     compress_video,
     generate_video_poster
@@ -275,10 +276,11 @@ def _compile_module(input_path: Path, output_path: Path, build_dir: Path, *,
     try:
         package_runtime(module, input_path, stage1_output, assets_dir=assets_dir,
                         resources_dir=resources_dir, export_dir=export_dir, selections=selections)
-    except Exception:
-        report.add('ASSET_PROCESSING_FAILED', 'Asset processing or runtime packaging failed.',
-                   category='file processing', provenance=report.context,
-                   correction='Check the selected media and build failure.log, then rebuild.')
+    except Exception as error:
+        if not isinstance(error, CompilationBlocked):
+            report.add('ASSET_PROCESSING_FAILED', 'Asset processing or runtime packaging failed.',
+                       category='file processing', provenance=report.context,
+                       correction='Check the selected media and build failure.log, then rebuild.')
         raise
 
     report.snapshot(mapping=module._source_map)
@@ -408,8 +410,16 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
     if resources_source_dir.exists():
         for file in resources_source_dir.iterdir():
             if file.is_file():
-                shutil.copy(file, export_resources_dir / file.name)
+                if file.suffix.lower() in RESOURCE_IMAGE_EXTENSIONS:
+                    if CURRENT.get():
+                        CURRENT.get().context = asset_provenance(file.name)
+                    if not copy_validated_image(file, export_resources_dir / file.name):
+                        continue
+                else:
+                    shutil.copy(file, export_resources_dir / file.name)
                 print(f"[Resource] Copied: {file.name}")
+        if CURRENT.get():
+            CURRENT.get().context = Provenance()
     else:
         print("[Resource] No resources folder found for this module.")
 
@@ -497,7 +507,8 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
             new_filename = normalize_filename(source_path.stem) + ".webp"
             target_path = export_assets_dir / new_filename
 
-            convert_to_webp(source_path, target_path)
+            if not convert_to_webp(source_path, target_path):
+                continue
 
             filename_map[img_name] = new_filename
 
@@ -510,7 +521,8 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
             normalized_name = normalize_filename(source_path.name)
             target_path = export_assets_dir / normalized_name
 
-            shutil.copy(source_path, target_path)
+            if not copy_validated_image(source_path, target_path):
+                continue
 
             filename_map[img_name] = normalized_name
 
@@ -581,7 +593,8 @@ def package_runtime(module, input_path: Path, stage1_output, *, assets_dir: Path
             normalized_name = normalize_filename(source_path.name)
             target_path = export_assets_dir / normalized_name
 
-            shutil.copy(source_path, target_path)
+            if not copy_validated_image(source_path, target_path):
+                continue
 
             filename_map[img_name] = normalized_name
 

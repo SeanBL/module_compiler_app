@@ -26,6 +26,7 @@ from compiler_bridge import run_compiler_pipeline
 from module_compiler.build_workspace import create_build, record_failure
 from module_compiler.diagnostics import DiagnosticReport, load_report, report_text
 from module_compiler.diagnostic_presentation import present_report
+from module_compiler.image_policy import ImageProcessingError
 import zipfile
 import tempfile
 import shutil
@@ -558,6 +559,8 @@ def update_corrections(build_id, action):
         return redirect(url_for('review_corrections', build_id=build_id, _anchor=navigation))
     except FileExistsError:
         return action_error('Another correction request is in progress. Reload after it completes.')
+    except ImageProcessingError as error:
+        return action_error(str(error) + ' ' + error.correction)
     except (OSError, ValueError, KeyError) as error:
         return action_error('Correction rejected. The input, candidate or request could not be verified. Review this issue or refresh the evidence.')
 
@@ -687,6 +690,8 @@ def inspect_asset(build_id, slot, entry_id):
             candidate, preview = inspect(build, state, slot, catalogue(build)[entry_id],
                                          768 if request.form.get('large') == '1' else 192)
         return dict(candidate=candidate, url=url_for('browser_preview', build_id=build_id, preview=preview))
+    except ImageProcessingError as error:
+        return dict(error=str(error) + ' ' + error.correction, code=error.code), 409
     except (OSError,ValueError,KeyError):
         return dict(error='Unavailable, changed or unsupported image. Refresh evidence.'), 409
 

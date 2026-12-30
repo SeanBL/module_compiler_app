@@ -28,6 +28,55 @@ per user in `%APPDATA%/WiRED/ModuleCompiler/settings.json` on Windows, independe
 where the executable is installed. CLI compilation uses an explicit `--shared-assets-dir`
 option rather than saved UI settings.
 
+## Image processing
+
+Publication keeps native image dimensions, with no automatic resizing, cropping or
+upscaling. PNG/JPEG/GIF conversion uses WebP quality **80**, encoder method **6**.
+EXIF rotation and mirroring are applied before encoding. Static transparency retains
+the established white-background compositing; comprehensive color management is not
+introduced. Valid WebP and passive SVG images are validated and copied unchanged.
+Source originals and revised source ZIP image snapshots keep their original bytes.
+
+Input safety limits are distinct from publication resolution:
+
+| Operation | Limits |
+|---|---|
+| Source images, including shared assets and selected replacements | 32 MiB encoded bytes, 20 million pixels, 8192 pixels on either edge |
+| Static browsing/confirmation/source-export previews | Same source limits; one gallery decoder at a time |
+| Advisory visual matching | 8 million pixels; existing conservative color/animation exclusions |
+| Animation | 100 frames, 32 million cumulative full-canvas frame pixels, 30 seconds per cycle |
+| SVG | 10,000 XML nodes, reference depth 32, conservative reference expansion budget 100,000 nodes, source byte/intrinsic dimension limits |
+
+The 20-million-pixel source budget admits the existing 17.4-million-pixel chalkboard
+and 4096-square masters. One 20-million-pixel RGBA buffer is about 76 MiB; processing
+can require several buffers. Over-budget images are rejected with an actionable
+diagnostic, never automatically resized. Profiled, high-precision and animated
+images still cannot be manually selected through the static preview workflow;
+reference their filenames in Word for normal publication validation.
+
+Supported GIF/APNG animations retain composed frames, ordering, integer-millisecond
+timing above 10 ms, transparency and looping semantics. GIF repeat counts are mapped
+to WebP total cycles (no GIF loop extension means one play; zero remains infinite).
+The actual WebP output is checked before publication. Unsupported timing, APNGs with
+a separate non-animation poster, profiled/high-precision animation conversion, and
+encoder changes to frame count/timing/alpha are blocking errors. Nothing is silently
+truncated or replaced by a still image. Existing valid animated WebP is copied when
+within the supported animation policy. Lossy quality 80 still applies to converted
+animation colors; this is not lossless or clinical validation.
+
+SVG supports passive geometry, text, gradients, clipping/masks, ordinary static CSS
+declarations and simple rules, and internal fragment references. Scripts, event
+handlers, external resources, DTD/entities/processing instructions, foreign content,
+animation, filters and unsupported CSS are rejected instead of sanitized. Ordinary
+resource packaging stays unchanged, but image files in resources also undergo
+validation so that directory cannot bypass the policy.
+
+These per-image budgets do not bound all parallel builds, SVG rendering complexity,
+ZIP ingestion, execution time or total process memory. Process isolation, encoder
+timeouts, broader upload limits, universal resizing, ICC management and a static
+transparency redesign remain separate work. No routine manual author compression
+is required.
+
 ## Temporary working storage
 
 The compiler is **not a module repository**. Save original source packages, revised

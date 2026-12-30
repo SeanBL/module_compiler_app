@@ -20,8 +20,9 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 
 from .asset_resolution import MEDIA, linked
 from .word_thumbnails import HEADER_FORMATS, MAX_MEDIA_BYTES
+from .image_policy import MAX_MATCH_PIXELS, check_file_size, check_dimensions
 
-MAX_PIXELS = 8_000_000
+MAX_PIXELS = MAX_MATCH_PIXELS
 MAX_FILES = 20_000
 MAX_COMPARISONS = 250_000
 VERIFY_SIZE = 256
@@ -89,11 +90,15 @@ def _bits(values):
 
 
 def _decode(blob):
+    check_file_size(len(blob))
     with warnings.catch_warnings():
         warnings.simplefilter('error', Image.DecompressionBombWarning)
         with Image.open(BytesIO(blob), formats=HEADER_FORMATS) as original:
+            check_dimensions(original.size)
             if original.width * original.height > MAX_PIXELS:
-                raise ValueError('Pixel limit')
+                raise ValueError('Visual matching is limited to 8 million pixels; '
+                                 'normal compilation and static browsing accept up to '
+                                 '20 million pixels within source safety limits.')
             if getattr(original, 'n_frames', 1) != 1:
                 raise ValueError('Multiple frames are unsupported')
             if original.mode not in {'1', 'L', 'LA', 'P', 'RGB', 'RGBA'}:

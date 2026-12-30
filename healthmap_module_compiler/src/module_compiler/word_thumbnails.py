@@ -10,9 +10,9 @@ import warnings
 
 from docx.oxml.ns import qn
 from PIL import Image
+from .image_policy import MAX_SOURCE_BYTES as MAX_MEDIA_BYTES
 
 
-MAX_MEDIA_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
 MAX_OCCURRENCES = 10000
 VML_IMAGE = '{urn:schemas-microsoft-com:vml}imagedata'

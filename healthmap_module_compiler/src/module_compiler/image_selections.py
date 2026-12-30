@@ -9,7 +9,8 @@ import secrets
 
 from PIL import Image
 from io import BytesIO
-from .visual_matching import read_local, safe_path, _decode
+from .visual_matching import read_local, safe_path
+from .image_validation import decode_static_preview as _decode
 
 
 def read_json(build, name):
