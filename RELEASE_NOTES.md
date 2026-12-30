@@ -1,4 +1,18 @@
-# HealthMAP Module Compiler 1.2.1
+# HealthMAP Module Compiler 1.2.2
+
+- Apply EXIF rotation and mirroring before image conversion while preserving source bytes.
+- Validate published raster and passive SVG images, including images in resources;
+  reject invalid, unsafe or unsupported assets with structured diagnostics.
+- Preserve supported animation frames, timing, looping and transparency, and block
+  publication when conversion cannot preserve them within the documented safety limits.
+- Retain WebP quality 80/method 6 and native image dimensions without automatic resizing.
+
+Image-processing automated validation, manual acceptance and final diff review passed
+with the documented pre-existing version-baseline test failure and Node-unavailable
+diagnostic-control test skip retained. Executable packaging and release publication
+are separate steps; no 1.2.2 executable validation is claimed here.
+
+## HealthMAP Module Compiler 1.2.1
 
 - Fix revised source export on Windows when staging paths exceed 260 characters,
   without registry changes or shortened asset filenames. Existing verification,
